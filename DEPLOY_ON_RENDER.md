@@ -1,6 +1,6 @@
-# Deploying Site Monitoring App on Render
+# Deploying Hexatrix on Render
 
-This guide will walk you through deploying your **Site Monitoring** application (Backend + Frontend) on [Render.com](https://render.com).
+This guide will walk you through deploying your **Hexatrix** application (Backend + Frontend) on [Render.com](https://render.com).
 
 ## Prerequisites
 
@@ -17,7 +17,7 @@ This guide will walk you through deploying your **Site Monitoring** application 
     *   Connect your GitHub repository.
 
 2.  **Configure the Service**:
-    *   **Name**: `site-monitoring-backend` (or similar)
+    *   **Name**: `hexatrix-backend` (or similar)
     *   **Region**: Choose the one closest to you (e.g., Singapore, Frankfurt).
     *   **Branch**: `main` (or your working branch).
     *   **Root Directory**: `backend` (Important! Since your backend is in a subfolder).
@@ -40,7 +40,7 @@ This guide will walk you through deploying your **Site Monitoring** application 
 
 4.  **Deploy**:
     *   Click **Create Web Service**.
-    *   Wait for the deployment to finish. Once live, copy the **Backend URL** (e.g., `https://site-monitoring-backend.onrender.com`).
+    *   Wait for the deployment to finish. Once live, copy the **Backend URL** (e.g., `https://hexatrix-backend.onrender.com`).
 
 ---
 
@@ -51,7 +51,7 @@ This guide will walk you through deploying your **Site Monitoring** application 
     *   Connect the *same* GitHub repository.
 
 2.  **Configure the Site**:
-    *   **Name**: `site-monitoring-frontend` (or similar).
+    *   **Name**: `hexatrix-frontend` (or similar).
     *   **Branch**: `main`.
     *   **Root Directory**: `frontend` (Important!).
     *   **Build Command**: `npm run build`
@@ -66,7 +66,7 @@ This guide will walk you through deploying your **Site Monitoring** application 
 
 4.  **Deploy**:
     *   Click **Create Static Site**.
-    *   Wait for the build to finish. Once live, copy the **Frontend URL** (e.g., `https://site-monitoring-frontend.onrender.com`).
+    *   Wait for the build to finish. Once live, copy the **Frontend URL** (e.g., `https://hexatrix-frontend.onrender.com`).
 
 ---
 

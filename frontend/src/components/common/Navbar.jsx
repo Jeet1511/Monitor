@@ -18,7 +18,7 @@ const Navbar = () => {
                             filter: 'drop-shadow(0 0 10px rgba(99, 102, 241, 0.5))'
                         }}
                     />
-                    <span className="text-gradient">Site Monitor</span>
+                    <span className="text-gradient">Hexatrix</span>
                 </Link>
 
                 <div className="nav-links">

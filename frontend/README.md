@@ -1,6 +1,6 @@
-# Site Monitor - Frontend
+# Hexatrix - Frontend
 
-React + Vite frontend for Site Monitor application.
+React + Vite frontend for Hexatrix application.
 
 ## Setup
 

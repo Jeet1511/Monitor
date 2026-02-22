@@ -73,7 +73,7 @@ const DashboardLayout = ({ children }) => {
             <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
                 <Link to="/" className="sidebar-logo">
                     <Activity size={28} style={{ color: 'var(--primary)' }} />
-                    <span className="text-gradient">Site Monitor</span>
+                    <span className="text-gradient">Hexatrix</span>
                 </Link>
 
                 <nav className="sidebar-nav">

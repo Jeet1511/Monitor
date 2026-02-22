@@ -78,7 +78,7 @@ if (process.env.NODE_ENV === 'development') {
 app.get('/', (req, res) => {
     res.json({
         success: true,
-        message: 'Site Monitor API is running',
+        message: 'Hexatrix API is running',
         version: '1.0.0',
         timestamp: new Date().toISOString()
     });

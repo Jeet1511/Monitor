@@ -30,7 +30,7 @@ const About = () => {
                         </span>
 
                         <h2 style={{ marginBottom: 'var(--spacing-lg)' }}>
-                            Why <span className="text-gradient">Site Monitor?</span>
+                            Why <span className="text-gradient">Hexatrix?</span>
                         </h2>
 
                         <p style={{
@@ -48,7 +48,7 @@ const About = () => {
                             lineHeight: 1.8,
                             marginBottom: 'var(--spacing-xl)'
                         }}>
-                            <strong style={{ color: 'var(--text-primary)' }}>Site Monitor</strong> solves this
+                            <strong style={{ color: 'var(--text-primary)' }}>Hexatrix</strong> solves this
                             by periodically pinging your websites to keep them active and responsive. It's like
                             having a friend who continuously checks on your sites so they're always ready for
                             real visitors.
@@ -150,7 +150,7 @@ const About = () => {
                                 marginBottom: 'var(--spacing-xl)'
                             }}>
                                 Passionate about building tools that help developers and make the web better.
-                                Site Monitor is my contribution to the open-source community.
+                                Hexatrix is my contribution to the open-source community.
                             </p>
 
                             {/* Social Links */}

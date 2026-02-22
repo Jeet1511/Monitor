@@ -9,7 +9,7 @@ import './AdminDashboard.css';
 
 const AdminSettings = () => {
     const [settings, setSettings] = useState({
-        siteName: 'Site Monitor',
+        siteName: 'Hexatrix',
         siteUrl: 'http://localhost:5173',
         adminEmail: 'admin@example.com',
         maxWebsitesPerUser: 10,

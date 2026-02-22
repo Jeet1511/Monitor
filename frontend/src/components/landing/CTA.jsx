@@ -45,7 +45,7 @@ const CTA = () => {
                         maxWidth: '600px',
                         margin: '0 auto var(--spacing-xl)'
                     }}>
-                        Join thousands of developers who trust Site Monitor to keep their applications
+                        Join thousands of developers who trust Hexatrix to keep their applications
                         running smoothly. It's completely free!
                     </p>
 

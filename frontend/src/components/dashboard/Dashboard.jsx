@@ -301,8 +301,8 @@ const Dashboard = () => {
                                 }}>
                                     <div>
                                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Uptime</div>
-                                        <div style={{ fontWeight: 600, color: website.uptime >= 99 ? 'var(--success)' : 'var(--warning)' }}>
-                                            {website.uptime}%
+                                        <div style={{ fontWeight: 600, color: website.stats?.uptimePercent24h >= 99 ? 'var(--success)' : 'var(--warning)' }}>
+                                            {Math.round(website.stats?.uptimePercent24h || website.uptime || 0)}%
                                         </div>
                                     </div>
                                     <div>
@@ -311,7 +311,7 @@ const Dashboard = () => {
                                     </div>
                                     <div>
                                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Interval</div>
-                                        <div style={{ fontWeight: 600 }}>{website.pingInterval}m</div>
+                                        <div style={{ fontWeight: 600 }}>{website.monitoring?.interval || website.pingInterval || 5}m</div>
                                     </div>
                                 </div>
 

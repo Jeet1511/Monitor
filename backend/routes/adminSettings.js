@@ -34,7 +34,7 @@ const adminAuth = async (req, res, next) => {
 // System Settings Model (in-memory for now, can be moved to DB)
 let systemSettings = {
     // General
-    siteName: 'Site Monitor Pro',
+    siteName: 'Hexatrix Pro',
     siteDescription: 'Professional website monitoring platform',
     maintenanceMode: false,
     registrationEnabled: true,

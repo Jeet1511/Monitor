@@ -1,5 +1,6 @@
 const cron = require('node-cron');
 const axios = require('axios');
+const https = require('https');
 const Website = require('../models/Website');
 const PingLog = require('../models/PingLog');
 
@@ -7,32 +8,59 @@ class PingService {
     constructor() {
         this.jobs = {};
         this.isRunning = false;
+        this.concurrencyLimit = 10;
     }
 
     async pingWebsite(website) {
         const startTime = Date.now();
+        const config = {
+            method: website.monitoring?.method || 'GET',
+            url: website.url,
+            timeout: (website.monitoring?.timeout || 30) * 1000,
+            headers: {
+                'User-Agent': 'Hexatrix/1.0',
+                ...Object.fromEntries(website.headers?.map(h => [h.key, h.value]) || [])
+            },
+            maxRedirects: website.monitoring?.followRedirects ? (website.monitoring?.maxRedirects || 5) : 0,
+            validateStatus: () => true, // Catch status codes manually
+            httpsAgent: new https.Agent({ rejectUnauthorized: false }) // Allow SSL check even if expired
+        };
 
         try {
-            const response = await axios.get(website.url, {
-                timeout: 30000,
-                headers: {
-                    'User-Agent': 'SiteMonitor/1.0 (https://sitemonitor.app)'
-                },
-                validateStatus: () => true
-            });
-
+            const response = await axios(config);
             const responseTime = Date.now() - startTime;
-            const isUp = response.status >= 200 && response.status < 400;
+
+            // 1. Status Check
+            const expectedStatuses = website.expected?.statusCodes?.length > 0
+                ? website.expected.statusCodes
+                : [200, 201, 204, 301, 302];
+
+            let isUp = expectedStatuses.includes(response.status);
+
+            // 2. Content Matching
+            if (isUp && website.expected?.contentMatch) {
+                const body = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+                if (!body.includes(website.expected.contentMatch)) {
+                    isUp = false;
+                }
+            }
+
+            // 3. SSL Check
+            if (website.url.startsWith('https') && website.ssl?.enabled) {
+                await this.checkSSL(website);
+            }
 
             // Update website
-            website.lastChecked = new Date(); // Fixed from lastPinged
+            website.lastChecked = new Date();
             website.lastStatus = isUp ? 'up' : 'down';
             website.lastResponseTime = responseTime;
-            website.stats.totalChecks = (website.stats.totalChecks || 0) + 1; // Fixed from totalPings
             website.lastStatusCode = response.status;
+            website.lastResponseSize = response.headers['content-length'] ? parseInt(response.headers['content-length']) : Buffer.byteLength(JSON.stringify(response.data));
+            website.stats.totalChecks = (website.stats.totalChecks || 0) + 1;
 
-            // Note: complex uptime calculation removed as calculateUptime() is not defined
-            // We can rely on a separate aggregation job for statistics
+            // Basic Uptime Calc (simplified - can be improved later)
+            const successes = (website.stats.totalChecks * (website.stats.uptimePercent24h / 100)) + (isUp ? 1 : 0);
+            website.stats.uptimePercent24h = Math.min(100, (successes / (website.stats.totalChecks + 1)) * 100);
 
             await website.save();
 
@@ -44,17 +72,14 @@ class PingService {
                 responseTime
             });
 
-            console.log(`✅ Pinged ${website.url} - Status: ${isUp ? 'UP' : 'DOWN'} (${responseTime}ms)`);
+            console.log(`✅ [Hexatrix] ${isUp ? 'UP' : 'DOWN'} - ${website.url} (${responseTime}ms)`);
             return { success: true, status: isUp ? 'up' : 'down', responseTime };
         } catch (error) {
             const responseTime = Date.now() - startTime;
-
-            website.lastChecked = new Date(); // Fixed from lastPinged
+            website.lastChecked = new Date();
             website.lastStatus = 'down';
             website.lastResponseTime = responseTime;
-            website.stats.totalChecks = (website.stats.totalChecks || 0) + 1; // Fixed from totalPings
-
-            // Note: complex uptime calculation removed as calculateUptime() is not defined
+            website.stats.totalChecks = (website.stats.totalChecks || 0) + 1;
 
             await website.save();
 
@@ -65,8 +90,39 @@ class PingService {
                 errorMessage: error.message
             });
 
-            console.log(`❌ Ping failed for ${website.url} - Error: ${error.message}`);
+            console.log(`❌ [Hexatrix] FAIL - ${website.url} - ${error.message}`);
             return { success: false, status: 'down', error: error.message };
+        }
+    }
+
+    async checkSSL(website) {
+        try {
+            const url = new URL(website.url);
+            const options = {
+                hostname: url.hostname,
+                port: 443,
+                method: 'GET',
+                agent: false,
+                rejectUnauthorized: false
+            };
+
+            return new Promise((resolve) => {
+                const req = https.request(options, (res) => {
+                    const cert = res.socket.getPeerCertificate();
+                    if (cert && cert.valid_to) {
+                        website.ssl.expiryDate = new Date(cert.valid_to);
+                        website.ssl.issuer = cert.issuer.O || cert.issuer.CN;
+                        const now = new Date();
+                        const expiry = new Date(cert.valid_to);
+                        website.ssl.daysUntilExpiry = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+                    }
+                    resolve();
+                });
+                req.on('error', () => resolve());
+                req.end();
+            });
+        } catch (err) {
+            console.error(`SSL check error for ${website.url}:`, err.message);
         }
     }
 
@@ -74,15 +130,17 @@ class PingService {
         try {
             const websites = await Website.find({
                 isActive: true,
-                pingInterval: interval
+                'monitoring.interval': interval
             });
 
-            console.log(`🔄 Running ${interval}-minute ping cycle for ${websites.length} websites...`);
+            if (websites.length === 0) return;
 
-            for (const website of websites) {
-                await this.pingWebsite(website);
-                // Small delay between pings to avoid overwhelming
-                await new Promise(resolve => setTimeout(resolve, 500));
+            console.log(`🔄 [Hexatrix] Running ${interval}m cycle for ${websites.length} sites...`);
+
+            // Concurrency control
+            for (let i = 0; i < websites.length; i += this.concurrencyLimit) {
+                const chunk = websites.slice(i, i + this.concurrencyLimit);
+                await Promise.all(chunk.map(w => this.pingWebsite(w)));
             }
         } catch (error) {
             console.error(`Ping cycle error (${interval}min):`, error);
@@ -90,126 +148,63 @@ class PingService {
     }
 
     start() {
-        if (this.isRunning) {
-            console.log('⚠️ Ping service is already running');
-            return;
-        }
+        if (this.isRunning) return;
 
-        console.log('🚀 Starting ping service...');
+        console.log('🚀 [Hexatrix] Monitoring Service Starting...');
 
-        // Every 1 minute - Keep-Alive aggressive mode (for Replit, Render, etc.)
+        // 1m interval (Most aggressive)
         this.jobs['1min'] = cron.schedule('*/1 * * * *', async () => {
+            await this.pingAllWebsites(1);
             await this.pingKeepAliveWebsites();
         });
 
-        // Every 5 minutes
-        this.jobs['5min'] = cron.schedule('*/5 * * * *', async () => {
-            await this.pingAllWebsites(5);
-        });
-
-        // Every 15 minutes
-        this.jobs['15min'] = cron.schedule('*/15 * * * *', async () => {
-            await this.pingAllWebsites(15);
-        });
-
-        // Every 30 minutes
-        this.jobs['30min'] = cron.schedule('*/30 * * * *', async () => {
-            await this.pingAllWebsites(30);
-        });
-
-        // Every 60 minutes
-        this.jobs['60min'] = cron.schedule('0 * * * *', async () => {
-            await this.pingAllWebsites(60);
+        // 5m, 15m, 30m, 60m
+        [5, 15, 30, 60].forEach(min => {
+            this.jobs[`${min}min`] = cron.schedule(`*/${min} * * * *`, async () => {
+                await this.pingAllWebsites(min);
+            });
         });
 
         this.isRunning = true;
-        console.log('✅ Ping service started - Monitoring active websites');
-        console.log('🔋 Keep-Alive mode active - Pinging Replit/Render/Railway projects every 1-2 min');
-
-        // Run initial ping for all websites
         this.runInitialPing();
     }
 
-    // Special fast ping for keep-alive websites (Replit, Render, etc.)
     async pingKeepAliveWebsites() {
         try {
             const websites = await Website.find({
                 isActive: true,
                 'keepAlive.enabled': true,
-                'keepAlive.aggressiveMode': true,
-                'maintenance.enabled': { $ne: true }
+                'keepAlive.aggressiveMode': true
             });
 
-            if (websites.length === 0) return;
-
-            console.log(`🔋 Keep-Alive ping for ${websites.length} websites...`);
-
             for (const website of websites) {
-                try {
-                    const startTime = Date.now();
-                    const response = await axios.get(website.url, {
-                        timeout: 15000,
-                        headers: { 'User-Agent': 'SiteMonitor-KeepAlive/1.0' },
-                        validateStatus: () => true
-                    });
-
-                    const responseTime = Date.now() - startTime;
-                    const isUp = response.status >= 200 && response.status < 400;
-
-                    // Update keep-alive status
-                    website.keepAlive.lastPing = new Date();
-                    website.keepAlive.pingCount = (website.keepAlive.pingCount || 0) + 1;
-                    website.keepAlive.status = isUp ? 'awake' : 'sleeping';
-                    website.lastStatus = isUp ? 'up' : 'down';
-                    website.lastChecked = new Date();
-                    website.lastResponseTime = responseTime;
-                    await website.save();
-
-                    console.log(`🔋 [${website.keepAlive.platform}] ${website.name} - ${isUp ? 'AWAKE' : 'SLEEPING'} (${responseTime}ms)`);
-                } catch (error) {
-                    website.keepAlive.lastPing = new Date();
-                    website.keepAlive.status = 'sleeping';
-                    website.lastStatus = 'down';
-                    await website.save();
-                    console.log(`⚠️ Keep-alive failed for ${website.name}: ${error.message}`);
-                }
-
-                // Small delay between pings
-                await new Promise(resolve => setTimeout(resolve, 200));
+                this.pingWebsite(website).catch(() => { }); // Fire and forget for keep-alive
             }
         } catch (error) {
-            console.error('Keep-alive ping cycle error:', error);
+            console.error('Keep-alive error:', error);
         }
     }
 
     async runInitialPing() {
-        console.log('🔄 Running initial ping for all active websites...');
         try {
             const websites = await Website.find({ isActive: true });
-            for (const website of websites) {
-                await this.pingWebsite(website);
-                await new Promise(resolve => setTimeout(resolve, 500));
+            for (let i = 0; i < websites.length; i += this.concurrencyLimit) {
+                const chunk = websites.slice(i, i + this.concurrencyLimit);
+                await Promise.all(chunk.map(w => this.pingWebsite(w)));
             }
-            console.log('✅ Initial ping completed');
+            console.log('✅ [Hexatrix] Initial scan complete');
         } catch (error) {
             console.error('Initial ping error:', error);
         }
     }
 
     stop() {
-        if (!this.isRunning) {
-            console.log('⚠️ Ping service is not running');
-            return;
-        }
-
         Object.values(this.jobs).forEach(job => job.stop());
         this.jobs = {};
         this.isRunning = false;
-        console.log('🛑 Ping service stopped');
+        console.log('🛑 [Hexatrix] Service Stopped');
     }
 }
 
-// Singleton instance
-const pingService = new PingService();
+module.exports = new PingService();
 
-module.exports = pingService;

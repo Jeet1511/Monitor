@@ -1,6 +1,6 @@
-# Site Monitor - Backend
+# Hexatrix - Backend
 
-Express.js + MongoDB backend for Site Monitor application.
+Express.js + MongoDB backend for Hexatrix application.
 
 ## Setup
 
@@ -30,7 +30,7 @@ npm start
 | `MONGODB_URI` | MongoDB connection string | `mongodb+srv://...` |
 | `JWT_SECRET` | Secret for JWT tokens | `your-secret-key` |
 | `FRONTEND_URL` | Frontend URL for CORS | `https://your-app.vercel.app` |
-| `ADMIN_EMAIL` | Default admin email | `admin@sitemonitor.com` |
+| `ADMIN_EMAIL` | Default admin email | `admin@hexatrix.com` |
 | `ADMIN_PASSWORD` | Default admin password | `Admin@123` |
 
 ## Deployment to Render

@@ -158,7 +158,7 @@ const Hero = () => {
                                     <Activity size={24} color="white" />
                                 </div>
                                 <div>
-                                    <h4 style={{ fontSize: '1rem', marginBottom: '2px' }}>Site Monitor</h4>
+                                    <h4 style={{ fontSize: '1rem', marginBottom: '2px' }}>Hexatrix</h4>
                                     <span style={{ fontSize: '0.8rem', color: 'var(--success)' }}>● All Systems Online</span>
                                 </div>
                             </div>

@@ -1,8 +1,8 @@
-# Site Monitor 🚀
+# Hexatrix 🚀
 
 A professional full-stack web application for monitoring website uptime. Keep your websites alive 24/7 with automated pinging and real-time monitoring.
 
-![Site Monitor](https://img.shields.io/badge/status-active-success.svg)
+![Hexatrix](https://img.shields.io/badge/status-active-success.svg)
 ![Node.js](https://img.shields.io/badge/node-18%2B-green.svg)
 ![React](https://img.shields.io/badge/react-18-blue.svg)
 

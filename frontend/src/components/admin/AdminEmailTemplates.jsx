@@ -7,7 +7,7 @@ import {
 
 const AdminEmailTemplates = () => {
     const [templates, setTemplates] = useState([
-        { id: 1, name: 'Welcome Email', subject: 'Welcome to Site Monitor!', type: 'welcome', active: true, lastEdited: new Date().toISOString() },
+        { id: 1, name: 'Welcome Email', subject: 'Welcome to Hexatrix!', type: 'welcome', active: true, lastEdited: new Date().toISOString() },
         { id: 2, name: 'Password Reset', subject: 'Reset Your Password', type: 'password_reset', active: true, lastEdited: new Date(Date.now() - 86400000).toISOString() },
         { id: 3, name: 'Website Down Alert', subject: 'Alert: Your website is DOWN', type: 'alert_down', active: true, lastEdited: new Date(Date.now() - 172800000).toISOString() },
         { id: 4, name: 'Website Up', subject: 'Great news: Your website is back UP', type: 'alert_up', active: true, lastEdited: new Date(Date.now() - 259200000).toISOString() },
@@ -18,10 +18,10 @@ const AdminEmailTemplates = () => {
     const [editContent, setEditContent] = useState('');
 
     const templateContent = {
-        welcome: `Hi {{name}},\n\nWelcome to Site Monitor! We're excited to have you on board.\n\nYou can start adding websites to monitor right away.\n\nBest regards,\nThe Site Monitor Team`,
-        password_reset: `Hi {{name}},\n\nYou requested a password reset. Click the link below:\n\n{{reset_link}}\n\nIf you didn't request this, please ignore this email.\n\nBest regards,\nThe Site Monitor Team`,
+        welcome: `Hi {{name}},\n\nWelcome to Hexatrix! We're excited to have you on board.\n\nYou can start adding websites to monitor right away.\n\nBest regards,\nThe Hexatrix Team`,
+        password_reset: `Hi {{name}},\n\nYou requested a password reset. Click the link below:\n\n{{reset_link}}\n\nIf you didn't request this, please ignore this email.\n\nBest regards,\nThe Hexatrix Team`,
         alert_down: `ALERT: {{website_name}} is DOWN!\n\nWe detected that your website {{website_url}} is not responding.\n\nStatus: DOWN\nLast Check: {{timestamp}}\nResponse Time: {{response_time}}\n\nWe'll continue monitoring and notify you when it's back up.`,
-        alert_up: `Great news! {{website_name}} is back UP!\n\nYour website {{website_url}} is responding again.\n\nDowntime Duration: {{downtime}}\nCurrent Status: UP\n\nThank you for using Site Monitor!`,
+        alert_up: `Great news! {{website_name}} is back UP!\n\nYour website {{website_url}} is responding again.\n\nDowntime Duration: {{downtime}}\nCurrent Status: UP\n\nThank you for using Hexatrix!`,
         report: `Weekly Monitoring Report for {{name}}\n\n---\n\nSummary:\n• Total Websites: {{total_websites}}\n• Uptime Rate: {{uptime_rate}}\n• Total Pings: {{total_pings}}\n• Incidents: {{incidents}}\n\n---\n\nView detailed report: {{report_link}}`
     };
 

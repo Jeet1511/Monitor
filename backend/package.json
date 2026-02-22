@@ -1,7 +1,7 @@
 {
-    "name": "site-monitor-backend",
+    "name": "hexatrix-backend",
     "version": "1.0.0",
-    "description": "Backend API for Site Monitoring Application",
+    "description": "Backend API for Hexatrix Site Monitoring Application",
     "main": "server.js",
     "scripts": {
         "start": "node server.js",

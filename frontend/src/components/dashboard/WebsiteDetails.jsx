@@ -172,7 +172,7 @@ const WebsiteDetails = () => {
                         <Activity size={24} style={{ color: 'var(--success)' }} />
                     </div>
                     <div className="stat-content">
-                        <div className="stat-value">{website.uptime}%</div>
+                        <div className="stat-value">{Math.round(website.stats?.uptimePercent24h || website.uptime || 0)}%</div>
                         <div className="stat-label">Uptime</div>
                     </div>
                 </div>
@@ -192,7 +192,7 @@ const WebsiteDetails = () => {
                         <Clock size={24} style={{ color: 'var(--accent)' }} />
                     </div>
                     <div className="stat-content">
-                        <div className="stat-value">{website.pingInterval}m</div>
+                        <div className="stat-value">{website.monitoring?.interval || website.pingInterval || 5}m</div>
                         <div className="stat-label">Ping Interval</div>
                     </div>
                 </div>
@@ -202,8 +202,72 @@ const WebsiteDetails = () => {
                         <RefreshCw size={24} style={{ color: 'var(--warning)' }} />
                     </div>
                     <div className="stat-content">
-                        <div className="stat-value">{website.totalPings}</div>
+                        <div className="stat-value">{website.stats?.totalChecks || website.totalPings || 0}</div>
                         <div className="stat-label">Total Pings</div>
+                    </div>
+                </div>
+            </div>
+
+            {/* SSL & Advanced Info */}
+            <div style={{
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                gap: 'var(--spacing-xl)', marginBottom: 'var(--spacing-xl)'
+            }}>
+                <div className="card" style={{ padding: 'var(--spacing-lg)' }}>
+                    <h3 style={{ fontSize: '1.1rem', marginBottom: 'var(--spacing-lg)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Shield size={20} style={{ color: 'var(--success)' }} />
+                        SSL Certificate
+                    </h3>
+                    {website.ssl?.enabled ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
+                            <div className="flex justify-between">
+                                <span style={{ color: 'var(--text-secondary)' }}>Status</span>
+                                <span style={{ color: website.ssl?.daysUntilExpiry > 7 ? 'var(--success)' : 'var(--error)', fontWeight: 600 }}>
+                                    {website.ssl?.daysUntilExpiry > 0 ? '✓ Valid' : '⚠ Expired'}
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span style={{ color: 'var(--text-secondary)' }}>Expires In</span>
+                                <span style={{ fontWeight: 600 }}>{website.ssl?.daysUntilExpiry || 'N/A'} days</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span style={{ color: 'var(--text-secondary)' }}>Expiry Date</span>
+                                <span style={{ fontWeight: 600 }}>{website.ssl?.expiryDate ? new Date(website.ssl.expiryDate).toLocaleDateString() : 'N/A'}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span style={{ color: 'var(--text-secondary)' }}>Issuer</span>
+                                <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>{website.ssl?.issuer || 'N/A'}</span>
+                            </div>
+                        </div>
+                    ) : (
+                        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>SSL monitoring is disabled for this site.</p>
+                    )}
+                </div>
+
+                <div className="card" style={{ padding: 'var(--spacing-lg)' }}>
+                    <h3 style={{ fontSize: '1.1rem', marginBottom: 'var(--spacing-lg)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Settings size={20} style={{ color: 'var(--primary)' }} />
+                        Monitoring Config
+                    </h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
+                        <div className="flex justify-between">
+                            <span style={{ color: 'var(--text-secondary)' }}>Method</span>
+                            <span style={{ fontWeight: 600 }}>{website.monitoring?.method || 'GET'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span style={{ color: 'var(--text-secondary)' }}>Timeout</span>
+                            <span style={{ fontWeight: 600 }}>{website.monitoring?.timeout || 30}s</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span style={{ color: 'var(--text-secondary)' }}>Expected Status</span>
+                            <span style={{ fontWeight: 600 }}>{website.expected?.statusCodes?.join(', ') || '2xx'}</span>
+                        </div>
+                        {website.expected?.contentMatch && (
+                            <div className="flex justify-between">
+                                <span style={{ color: 'var(--text-secondary)' }}>Content Match</span>
+                                <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>"{website.expected.contentMatch}"</span>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import DashboardLayout from './DashboardLayout';
 import { websitesAPI } from '../../utils/api';
+import AddWebsiteModal from './AddWebsiteModal';
 import {
     Plus,
     Globe,
@@ -8,7 +9,6 @@ import {
     Trash2,
     Edit2,
     ExternalLink,
-    X,
     RefreshCw,
     Search,
     Zap
@@ -21,13 +21,6 @@ const WebsitesList = () => {
     const [showModal, setShowModal] = useState(false);
     const [editingWebsite, setEditingWebsite] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const [formData, setFormData] = useState({
-        name: '',
-        url: '',
-        pingInterval: 15
-    });
-    const [formError, setFormError] = useState('');
-    const [submitting, setSubmitting] = useState(false);
     const [pinging, setPinging] = useState({});
 
     const fetchWebsites = async () => {
@@ -45,11 +38,7 @@ const WebsitesList = () => {
         fetchWebsites();
     }, []);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setFormError('');
-        setSubmitting(true);
-
+    const handleSubmit = async (formData) => {
         try {
             if (editingWebsite) {
                 await websitesAPI.update(editingWebsite._id, formData);
@@ -57,13 +46,11 @@ const WebsitesList = () => {
                 await websitesAPI.create(formData);
             }
             setShowModal(false);
-            setFormData({ name: '', url: '', pingInterval: 15 });
             setEditingWebsite(null);
             fetchWebsites();
         } catch (error) {
-            setFormError(error.message);
-        } finally {
-            setSubmitting(false);
+            console.error('Submit error:', error);
+            throw error;
         }
     };
 
@@ -91,19 +78,12 @@ const WebsitesList = () => {
 
     const openEditModal = (website) => {
         setEditingWebsite(website);
-        setFormData({
-            name: website.name,
-            url: website.url,
-            pingInterval: website.pingInterval
-        });
         setShowModal(true);
     };
 
     const closeModal = () => {
         setShowModal(false);
         setEditingWebsite(null);
-        setFormData({ name: '', url: '', pingInterval: 15 });
-        setFormError('');
     };
 
     const filteredWebsites = websites.filter(w =>
@@ -186,7 +166,7 @@ const WebsitesList = () => {
                                     <div className="flex items-center gap-sm">
                                         <h4>{website.name}</h4>
                                         <span className={`badge badge-${website.lastStatus === 'up' ? 'success' : website.lastStatus === 'down' ? 'error' : 'warning'}`}>
-                                            {website.lastStatus}
+                                            {website.lastStatus || 'inactive'}
                                         </span>
                                     </div>
                                     <a
@@ -220,8 +200,8 @@ const WebsitesList = () => {
                             }}>
                                 <div>
                                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Uptime</div>
-                                    <div style={{ fontWeight: 600, color: website.uptime >= 99 ? 'var(--success)' : 'var(--warning)' }}>
-                                        {website.uptime}%
+                                    <div style={{ fontWeight: 600, color: website.stats?.uptimePercent24h >= 99 ? 'var(--success)' : 'var(--warning)' }}>
+                                        {Math.round(website.stats?.uptimePercent24h || website.uptime || 0)}%
                                     </div>
                                 </div>
                                 <div>
@@ -234,7 +214,7 @@ const WebsitesList = () => {
                                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Interval</div>
                                     <div className="flex items-center gap-xs">
                                         <Clock size={12} />
-                                        <span style={{ fontWeight: 600 }}>{website.pingInterval}m</span>
+                                        <span style={{ fontWeight: 600 }}>{website.monitoring?.interval || website.pingInterval || 5}m</span>
                                     </div>
                                 </div>
                             </div>
@@ -277,92 +257,15 @@ const WebsitesList = () => {
             )}
 
             {/* Add/Edit Modal */}
-            {showModal && (
-                <div className="modal-overlay" onClick={closeModal}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h3 className="modal-title">
-                                {editingWebsite ? 'Edit Website' : 'Add Website'}
-                            </h3>
-                            <button className="modal-close" onClick={closeModal}>
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSubmit}>
-                            <div className="modal-body">
-                                {formError && (
-                                    <div style={{
-                                        padding: 'var(--spacing-md)',
-                                        background: 'rgba(239, 68, 68, 0.1)',
-                                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                                        borderRadius: 'var(--radius-md)',
-                                        color: 'var(--error)',
-                                        fontSize: '0.9rem',
-                                        marginBottom: 'var(--spacing-lg)'
-                                    }}>
-                                        {formError}
-                                    </div>
-                                )}
-
-                                <div className="form-group">
-                                    <label className="form-label">Website Name</label>
-                                    <input
-                                        type="text"
-                                        value={formData.name}
-                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                        className="form-input"
-                                        placeholder="My Portfolio"
-                                        required
-                                    />
-                                </div>
-
-                                <div className="form-group">
-                                    <label className="form-label">URL</label>
-                                    <input
-                                        type="url"
-                                        value={formData.url}
-                                        onChange={(e) => setFormData({ ...formData, url: e.target.value })}
-                                        className="form-input"
-                                        placeholder="https://example.com"
-                                        required
-                                        disabled={!!editingWebsite}
-                                    />
-                                </div>
-
-                                <div className="form-group">
-                                    <label className="form-label">Ping Interval</label>
-                                    <select
-                                        value={formData.pingInterval}
-                                        onChange={(e) => setFormData({ ...formData, pingInterval: parseInt(e.target.value) })}
-                                        className="form-select"
-                                    >
-                                        <option value={5}>Every 5 minutes</option>
-                                        <option value={15}>Every 15 minutes</option>
-                                        <option value={30}>Every 30 minutes</option>
-                                        <option value={60}>Every 60 minutes</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="modal-footer">
-                                <button type="button" className="btn btn-secondary" onClick={closeModal}>
-                                    Cancel
-                                </button>
-                                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                                    {submitting ? (
-                                        <div className="loading-spinner" style={{ width: 18, height: 18 }} />
-                                    ) : (
-                                        editingWebsite ? 'Save Changes' : 'Add Website'
-                                    )}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            <AddWebsiteModal
+                isOpen={showModal}
+                onClose={closeModal}
+                onSubmit={handleSubmit}
+                editWebsite={editingWebsite}
+            />
         </DashboardLayout>
     );
 };
 
 export default WebsitesList;
+

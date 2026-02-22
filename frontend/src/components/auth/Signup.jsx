@@ -71,7 +71,7 @@ const Signup = () => {
                 <Link to="/" className="flex items-center justify-center gap-sm" style={{ marginBottom: 'var(--spacing-xl)' }}>
                     <Activity size={36} style={{ color: 'var(--primary)' }} />
                     <span style={{ fontSize: '1.5rem', fontWeight: 700 }} className="text-gradient">
-                        Site Monitor
+                        Hexatrix
                     </span>
                 </Link>
 

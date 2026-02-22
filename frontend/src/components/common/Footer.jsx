@@ -21,7 +21,7 @@ const Footer = () => {
                         <div className="flex items-center gap-sm" style={{ marginBottom: 'var(--spacing-md)' }}>
                             <Activity size={28} style={{ color: 'var(--primary)' }} />
                             <span style={{ fontSize: '1.25rem', fontWeight: 700 }} className="text-gradient">
-                                Site Monitor
+                                Hexatrix
                             </span>
                         </div>
                         <p style={{ fontSize: '0.9rem', lineHeight: 1.7 }}>
@@ -164,7 +164,7 @@ const Footer = () => {
                     color: 'var(--text-muted)',
                     fontSize: '0.85rem'
                 }}>
-                    <span>© {currentYear} Site Monitor. Made with</span>
+                    <span>© {currentYear} Hexatrix. Made with</span>
                     <Heart size={14} style={{ color: 'var(--error)', animation: 'pulse-opacity 1.5s ease-in-out infinite' }} />
                     <span>by Jeet</span>
                 </div>
