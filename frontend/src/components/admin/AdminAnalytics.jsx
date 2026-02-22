@@ -4,6 +4,11 @@ import {
     BarChart3, TrendingUp, Users, Globe, Activity, Download,
     RefreshCw, Calendar, ChevronDown, PieChart, ArrowUp, ArrowDown
 } from 'lucide-react';
+import {
+    LineChart, Line, AreaChart, Area, BarChart, Bar, PieChart as RePieChart, Pie,
+    Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+} from 'recharts';
+import { adminAPI } from '../../utils/api';
 import './AdminDashboard.css';
 
 const AdminAnalytics = () => {
@@ -14,11 +19,7 @@ const AdminAnalytics = () => {
     const fetchAnalytics = async () => {
         setLoading(true);
         try {
-            const token = localStorage.getItem('adminToken');
-            const response = await fetch('/api/admin/stats/comprehensive', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            const data = await response.json();
+            const data = await adminAPI.getComprehensiveStats();
             if (data.success) {
                 setStats(data.data);
             }
@@ -32,6 +33,8 @@ const AdminAnalytics = () => {
     useEffect(() => {
         fetchAnalytics();
     }, [timeRange]);
+
+    const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
     const StatCard = ({ icon: Icon, title, value, change, changeType, color }) => (
         <div className="admin-card" style={{ padding: 'var(--spacing-lg)' }}>
@@ -91,6 +94,15 @@ const AdminAnalytics = () => {
         );
     }
 
+    // Prepare chart data
+    const userGrowthData = stats?.userGrowth?.daily || [];
+    const pingPerformanceData = stats?.pingPerformance?.hourly || [];
+    const websiteStatusData = [
+        { name: 'Up', value: stats?.websites?.up || 0, color: '#10b981' },
+        { name: 'Down', value: stats?.websites?.down || 0, color: '#ef4444' },
+        { name: 'Pending', value: stats?.websites?.pending || 0, color: '#f59e0b' }
+    ];
+
     return (
         <AdminLayout>
             <div className="admin-header">
@@ -137,7 +149,7 @@ const AdminAnalytics = () => {
                     value={stats?.users?.total || 0}
                     change={stats?.users?.newWeek || 0}
                     changeType="up"
-                    color="var(--primary)"
+                    color="#3b82f6"
                 />
                 <StatCard
                     icon={Globe}
@@ -145,7 +157,7 @@ const AdminAnalytics = () => {
                     value={stats?.websites?.active || 0}
                     change={12}
                     changeType="up"
-                    color="var(--success)"
+                    color="#10b981"
                 />
                 <StatCard
                     icon={Activity}
@@ -153,93 +165,78 @@ const AdminAnalytics = () => {
                     value={stats?.pings?.total24h || 0}
                     change={stats?.pings?.successRate24h || 100}
                     changeType="up"
-                    color="var(--accent)"
+                    color="#8b5cf6"
                 />
                 <StatCard
                     icon={TrendingUp}
                     title="Uptime Rate"
                     value={`${stats?.pings?.successRate24h || 100}%`}
                     changeType="up"
-                    color="var(--warning)"
+                    color="#f59e0b"
                 />
             </div>
 
             {/* Charts Row */}
             <div className="admin-grid" style={{ gridTemplateColumns: '2fr 1fr', gap: 'var(--spacing-xl)', marginBottom: 'var(--spacing-xl)' }}>
                 {/* User Growth Chart */}
-                <ChartCard title="User Growth">
-                    <div style={{ height: 250, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', padding: 'var(--spacing-md)' }}>
-                        {[30, 45, 60, 42, 55, 70, 85].map((height, i) => (
-                            <div key={i} style={{
-                                width: '10%',
-                                height: `${height}%`,
-                                background: 'linear-gradient(to top, var(--primary), rgba(99, 102, 241, 0.5))',
-                                borderRadius: '4px 4px 0 0',
-                                transition: 'height 0.3s ease'
-                            }} />
-                        ))}
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-around', padding: 'var(--spacing-sm)', borderTop: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                        <span>Mon</span>
-                        <span>Tue</span>
-                        <span>Wed</span>
-                        <span>Thu</span>
-                        <span>Fri</span>
-                        <span>Sat</span>
-                        <span>Sun</span>
-                    </div>
+                <ChartCard title="User Growth (Last 7 Days)">
+                    <ResponsiveContainer width="100%" height={300}>
+                        <AreaChart data={userGrowthData}>
+                            <defs>
+                                <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                                </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+                            <XAxis dataKey="day" stroke="#9ca3af" />
+                            <YAxis stroke="#9ca3af" />
+                            <Tooltip
+                                contentStyle={{
+                                    backgroundColor: '#1f2937',
+                                    border: '1px solid #374151',
+                                    borderRadius: '8px'
+                                }}
+                            />
+                            <Area
+                                type="monotone"
+                                dataKey="count"
+                                name="New Users"
+                                stroke="#3b82f6"
+                                strokeWidth={2}
+                                fill="url(#colorUsers)"
+                            />
+                        </AreaChart>
+                    </ResponsiveContainer>
                 </ChartCard>
 
                 {/* Distribution Pie */}
                 <ChartCard title="Website Status Distribution">
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 'var(--spacing-lg)' }}>
-                        {/* Simple visual representation */}
-                        <div style={{
-                            width: 150,
-                            height: 150,
-                            borderRadius: '50%',
-                            background: `conic-gradient(
-                                var(--success) 0deg ${(stats?.websites?.up / (stats?.websites?.total || 1)) * 360}deg,
-                                var(--error) ${(stats?.websites?.up / (stats?.websites?.total || 1)) * 360}deg ${((stats?.websites?.up + stats?.websites?.down) / (stats?.websites?.total || 1)) * 360}deg,
-                                var(--warning) ${((stats?.websites?.up + stats?.websites?.down) / (stats?.websites?.total || 1)) * 360}deg 360deg
-                            )`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                        }}>
-                            <div style={{
-                                width: 100,
-                                height: 100,
-                                borderRadius: '50%',
-                                background: 'var(--bg-card)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexDirection: 'column'
-                            }}>
-                                <span style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                    {stats?.websites?.total || 0}
-                                </span>
-                                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Total</span>
-                            </div>
-                        </div>
-
-                        {/* Legend */}
-                        <div style={{ marginTop: 'var(--spacing-lg)', display: 'flex', gap: 'var(--spacing-lg)' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-xs)' }}>
-                                <div style={{ width: 12, height: 12, borderRadius: '50%', background: 'var(--success)' }} />
-                                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Up ({stats?.websites?.up || 0})</span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-xs)' }}>
-                                <div style={{ width: 12, height: 12, borderRadius: '50%', background: 'var(--error)' }} />
-                                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Down ({stats?.websites?.down || 0})</span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-xs)' }}>
-                                <div style={{ width: 12, height: 12, borderRadius: '50%', background: 'var(--warning)' }} />
-                                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Pending ({stats?.websites?.pending || 0})</span>
-                            </div>
-                        </div>
-                    </div>
+                    <ResponsiveContainer width="100%" height={300}>
+                        <RePieChart>
+                            <Pie
+                                data={websiteStatusData}
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={60}
+                                outerRadius={80}
+                                paddingAngle={5}
+                                dataKey="value"
+                            >
+                                {websiteStatusData.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={entry.color} />
+                                ))}
+                            </Pie>
+                            <Tooltip
+                                contentStyle={{
+                                    backgroundColor: '#1f2937',
+                                    border: '1px solid #374151',
+                                    borderRadius: '8px'
+                                }}
+                            />
+                            <Legend />
+                        </RePieChart>
+                    </ResponsiveContainer>
                 </ChartCard>
             </div>
 
@@ -264,7 +261,7 @@ const AdminAnalytics = () => {
                                         <div style={{
                                             height: '100%',
                                             width: `${(count / (stats?.users?.total || 1)) * 100}%`,
-                                            background: 'var(--primary)',
+                                            background: '#3b82f6',
                                             borderRadius: 4
                                         }} />
                                     </div>
@@ -278,7 +275,7 @@ const AdminAnalytics = () => {
                 </ChartCard>
 
                 {/* Response Time Distribution */}
-                <ChartCard title="Ping Statistics">
+                <ChartCard title="Ping Statistics (24h)">
                     <div style={{ padding: 'var(--spacing-md)' }}>
                         <div style={{
                             display: 'flex',
@@ -287,7 +284,7 @@ const AdminAnalytics = () => {
                             padding: 'var(--spacing-sm) 0',
                             borderBottom: '1px solid var(--border-color)'
                         }}>
-                            <span style={{ color: 'var(--text-secondary)' }}>Total Pings (24h)</span>
+                            <span style={{ color: 'var(--text-secondary)' }}>Total Pings</span>
                             <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{stats?.pings?.total24h || 0}</span>
                         </div>
                         <div style={{
@@ -298,7 +295,7 @@ const AdminAnalytics = () => {
                             borderBottom: '1px solid var(--border-color)'
                         }}>
                             <span style={{ color: 'var(--text-secondary)' }}>Successful</span>
-                            <span style={{ color: 'var(--success)', fontWeight: 600 }}>{stats?.pings?.successful24h || 0}</span>
+                            <span style={{ color: '#10b981', fontWeight: 600 }}>{stats?.pings?.successful24h || 0}</span>
                         </div>
                         <div style={{
                             display: 'flex',
@@ -308,7 +305,7 @@ const AdminAnalytics = () => {
                             borderBottom: '1px solid var(--border-color)'
                         }}>
                             <span style={{ color: 'var(--text-secondary)' }}>Failed</span>
-                            <span style={{ color: 'var(--error)', fontWeight: 600 }}>{stats?.pings?.failed24h || 0}</span>
+                            <span style={{ color: '#ef4444', fontWeight: 600 }}>{stats?.pings?.failed24h || 0}</span>
                         </div>
                         <div style={{
                             display: 'flex',

@@ -158,6 +158,23 @@ export const adminAPI = {
     // NEW: Get comprehensive stats
     getComprehensiveStats: () =>
         fetchWithAuth('/api/admin/stats/comprehensive', {}, true),
+
+    // Settings
+    getSettings: () => fetchWithAuth('/api/admin/settings', {}, true),
+    updateSettings: (settings) => fetchWithAuth('/api/admin/settings', {
+        method: 'POST',
+        body: JSON.stringify(settings)
+    }, true),
+
+    // Security
+    getIPBlocks: () => fetchWithAuth('/api/admin/security/ip-blocks', {}, true),
+    blockIP: (ipData) => fetchWithAuth('/api/admin/security/ip-blocks', {
+        method: 'POST',
+        body: JSON.stringify(ipData)
+    }, true),
+    unblockIP: (id) => fetchWithAuth(`/api/admin/security/ip-blocks/${id}`, {
+        method: 'DELETE'
+    }, true)
 };
 
 // Profile API (user profile management)

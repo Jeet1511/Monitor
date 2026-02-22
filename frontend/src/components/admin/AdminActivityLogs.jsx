@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AdminLayout from './AdminLayout';
+import { adminAPI } from '../../utils/api';
 import {
     Activity, RefreshCw, Filter, Calendar, User, Globe,
     Clock, Search, ChevronLeft, ChevronRight, FileText
@@ -17,14 +18,16 @@ const AdminActivityLogs = () => {
     const fetchLogs = async () => {
         setLoading(true);
         try {
-            const token = localStorage.getItem('adminToken');
-            const response = await fetch(`/api/admin/audit-logs?page=${page}&limit=20`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            const data = await response.json();
-            if (data.success) {
-                setLogs(data.data.logs || []);
-                setTotalPages(data.data.totalPages || 1);
+            const params = {
+                page,
+                limit: 20,
+                type: filter,
+                search: searchQuery
+            };
+            const response = await adminAPI.getAuditLogs(params);
+            if (response.success) {
+                setLogs(response.data.logs || []);
+                setTotalPages(response.data.totalPages || 1);
             }
         } catch (error) {
             console.error('Failed to fetch logs:', error);
@@ -35,21 +38,29 @@ const AdminActivityLogs = () => {
 
     useEffect(() => {
         fetchLogs();
-    }, [page]);
+    }, [page, filter]);
+
+    const handleSearch = (e) => {
+        if (e.key === 'Enter') {
+            setPage(1);
+            fetchLogs();
+        }
+    };
 
     const getActionColor = (action) => {
-        switch (action) {
-            case 'created': return 'var(--success)';
-            case 'updated': return 'var(--primary)';
-            case 'deleted': return 'var(--error)';
-            default: return 'var(--text-secondary)';
-        }
+        if (action.includes('CREATE')) return 'var(--success)';
+        if (action.includes('UPDATE')) return 'var(--primary)';
+        if (action.includes('DELETE')) return 'var(--error)';
+        if (action.includes('SUSPEND')) return 'var(--warning)';
+        if (action.includes('LOGIN')) return 'var(--accent)';
+        return 'var(--text-secondary)';
     };
 
     const getTypeIcon = (type) => {
         switch (type) {
             case 'user': return User;
             case 'website': return Globe;
+            case 'admin': return Activity;
             default: return FileText;
         }
     };
@@ -57,12 +68,6 @@ const AdminActivityLogs = () => {
     const formatDate = (date) => {
         return new Date(date).toLocaleString();
     };
-
-    const filteredLogs = logs.filter(log => {
-        if (filter !== 'all' && log.type !== filter) return false;
-        if (searchQuery && !log.target?.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-        return true;
-    });
 
     return (
         <AdminLayout>
@@ -75,7 +80,7 @@ const AdminActivityLogs = () => {
                     <p className="admin-subtitle">Track all system activities and changes</p>
                 </div>
                 <button onClick={fetchLogs} className="admin-btn admin-btn-primary">
-                    <RefreshCw size={18} />
+                    <RefreshCw size={18} className={loading ? 'spinning' : ''} />
                     Refresh
                 </button>
             </div>
@@ -87,7 +92,7 @@ const AdminActivityLogs = () => {
                         <Filter size={16} color="var(--text-secondary)" />
                         <select
                             value={filter}
-                            onChange={(e) => setFilter(e.target.value)}
+                            onChange={(e) => { setFilter(e.target.value); setPage(1); }}
                             style={{
                                 padding: 'var(--spacing-sm) var(--spacing-md)',
                                 background: 'var(--bg-glass)',
@@ -100,6 +105,8 @@ const AdminActivityLogs = () => {
                             <option value="all">All Types</option>
                             <option value="user">Users</option>
                             <option value="website">Websites</option>
+                            <option value="admin">Admins</option>
+                            <option value="system">System</option>
                         </select>
                     </div>
 
@@ -116,6 +123,7 @@ const AdminActivityLogs = () => {
                             placeholder="Search logs..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={handleSearch}
                             style={{
                                 flex: 1,
                                 padding: 'var(--spacing-sm) var(--spacing-md)',
@@ -132,20 +140,20 @@ const AdminActivityLogs = () => {
 
             {/* Logs List */}
             <div className="admin-card">
-                {loading ? (
+                {loading && logs.length === 0 ? (
                     <div className="admin-loading">
                         <div className="loading-spinner"></div>
                     </div>
-                ) : filteredLogs.length === 0 ? (
+                ) : logs.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: 'var(--spacing-2xl)', color: 'var(--text-secondary)' }}>
                         No activity logs found
                     </div>
                 ) : (
                     <div className="activity-timeline">
-                        {filteredLogs.map((log, index) => {
-                            const TypeIcon = getTypeIcon(log.type);
+                        {logs.map((log, index) => {
+                            const TypeIcon = getTypeIcon(log.resourceType);
                             return (
-                                <div key={index} className="activity-item" style={{
+                                <div key={log._id || index} className="activity-item" style={{
                                     display: 'flex',
                                     gap: 'var(--spacing-md)',
                                     padding: 'var(--spacing-md)',
@@ -170,7 +178,7 @@ const AdminActivityLogs = () => {
                                                 color: 'var(--text-primary)',
                                                 fontWeight: 600
                                             }}>
-                                                {log.target}
+                                                {log.actorName} {log.action.toLowerCase().replace('_', ' ')}d {log.resourceName}
                                             </span>
                                             <span style={{
                                                 padding: '2px 8px',
@@ -188,7 +196,11 @@ const AdminActivityLogs = () => {
                                             color: 'var(--text-secondary)',
                                             marginTop: 'var(--spacing-xs)'
                                         }}>
-                                            {log.type === 'website' && log.user && `By ${log.user} • `}
+                                            {log.details && Object.keys(log.details).length > 0 && (
+                                                <span style={{ marginRight: '8px' }}>
+                                                    {log.method} {log.endpoint}
+                                                </span>
+                                            )}
                                             <Clock size={12} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
                                             {formatDate(log.timestamp)}
                                         </div>

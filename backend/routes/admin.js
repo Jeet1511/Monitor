@@ -7,6 +7,8 @@ const Admin = require('../models/Admin');
 const User = require('../models/User');
 const Website = require('../models/Website');
 const PingLog = require('../models/PingLog');
+const Settings = require('../models/Settings');
+const IPBlock = require('../models/IPBlock');
 
 // ============ MIDDLEWARE ============
 
@@ -79,6 +81,15 @@ router.post('/login', [
         const admin = await Admin.findOne({ email });
 
         if (!admin) {
+            // Role detection: Check if it's a regular user trying to login here
+            const user = await User.findOne({ email });
+            if (user) {
+                return res.status(401).json({
+                    success: false,
+                    message: 'This is a regular user account. Please use the standard Login page to sign in.'
+                });
+            }
+
             return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
         }
         if (!admin.isActive) {
@@ -176,7 +187,16 @@ router.post('/admins', adminAuth, superAdminOnly, [
 
         const existingAdmin = await Admin.findOne({ email });
         if (existingAdmin) {
-            return res.status(400).json({ success: false, message: 'Email already exists' });
+            return res.status(400).json({ success: false, message: 'Email already exists as an admin' });
+        }
+
+        // Check if exists as user
+        const existingUser = await User.findOne({ email });
+        if (existingUser) {
+            return res.status(400).json({
+                success: false,
+                message: 'This email is already registered as a regular user. A user cannot be an admin.'
+            });
         }
 
         const salt = await bcrypt.genSalt(10);
@@ -232,11 +252,21 @@ router.put('/admins/:id', adminAuth, superAdminOnly, async (req, res) => {
 
         // Allow email update
         if (email && email !== admin.email) {
-            // Check if email already exists
+            // Check if email already exists as admin
             const existingAdmin = await Admin.findOne({ email, _id: { $ne: admin._id } });
             if (existingAdmin) {
                 return res.status(400).json({ success: false, message: 'Email already in use by another admin' });
             }
+
+            // Check if email exists as user
+            const existingUser = await User.findOne({ email });
+            if (existingUser) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'This email is already registered as a regular user. A user cannot be an admin.'
+                });
+            }
+
             admin.email = email;
         }
 
@@ -642,6 +672,90 @@ router.get('/activity', adminAuth, async (req, res) => {
         });
     } catch (error) {
         console.error('Activity error:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// ============ SYSTEM SETTINGS ============
+
+// @route   GET /api/admin/settings
+router.get('/settings', adminAuth, superAdminOnly, async (req, res) => {
+    try {
+        const settings = await Settings.getSettings();
+        res.json({ success: true, data: settings });
+    } catch (error) {
+        console.error('Fetch settings error:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   POST /api/admin/settings
+router.post('/settings', adminAuth, superAdminOnly, async (req, res) => {
+    try {
+        const settings = await Settings.getSettings();
+        const updateData = { ...req.body, updatedBy: req.admin._id };
+
+        // Remove fields that shouldn't be manually updated or are read-only
+        delete updateData._id;
+        delete updateData.createdAt;
+        delete updateData.updatedAt;
+
+        Object.assign(settings, updateData);
+        await settings.save();
+
+        res.json({ success: true, message: 'Settings updated successfully', data: settings });
+    } catch (error) {
+        console.error('Update settings error:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// ============ SECURITY / IP MANAGEMENT ============
+
+// @route   GET /api/admin/security/ip-blocks
+router.get('/security/ip-blocks', adminAuth, requirePermission('security.view'), async (req, res) => {
+    try {
+        const blocks = await IPBlock.find().sort({ createdAt: -1 }).populate('blockedBy', 'name email');
+        res.json({ success: true, data: blocks });
+    } catch (error) {
+        console.error('Fetch IP blocks error:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   POST /api/admin/security/ip-blocks
+router.post('/security/ip-blocks', adminAuth, requirePermission('security.manage'), async (req, res) => {
+    try {
+        const { ip, reason, expiresAt } = req.body;
+        if (!ip) return res.status(400).json({ success: false, message: 'IP address is required' });
+
+        const newBlock = await IPBlock.create({
+            ip,
+            reason: reason || 'Manual block by admin',
+            blockedBy: req.admin._id,
+            expiresAt
+        });
+
+        res.status(201).json({ success: true, message: 'IP address blocked successfully', data: newBlock });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({ success: false, message: 'IP address is already blocked' });
+        }
+        console.error('Block IP error:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   DELETE /api/admin/security/ip-blocks/:id
+router.delete('/security/ip-blocks/:id', adminAuth, requirePermission('security.manage'), async (req, res) => {
+    try {
+        const block = await IPBlock.findById(req.params.id);
+        if (!block) return res.status(404).json({ success: false, message: 'IP block not found' });
+
+        await block.deleteOne();
+        res.json({ success: true, message: 'IP address unblocked successfully' });
+    } catch (error) {
+        console.error('Unblock IP error:', error);
         res.status(500).json({ success: false, message: 'Server error' });
     }
 });

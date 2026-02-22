@@ -1,42 +1,65 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import AdminLayout from './AdminLayout';
+import { adminAPI } from '../../utils/api';
 import {
     Lock, Plus, Search, Ban, CheckCircle, Trash2,
     Globe, Shield, Clock, AlertTriangle, RefreshCw
 } from 'lucide-react';
 
 const AdminIpManagement = () => {
-    const [blockedIps, setBlockedIps] = useState([
-        { id: 1, ip: '192.168.1.100', reason: 'Brute force attempt', blockedAt: new Date(Date.now() - 86400000).toISOString(), expiresAt: null, attempts: 15 },
-        { id: 2, ip: '10.0.0.50', reason: 'Suspicious activity', blockedAt: new Date(Date.now() - 172800000).toISOString(), expiresAt: new Date(Date.now() + 86400000).toISOString(), attempts: 8 },
-        { id: 3, ip: '203.45.67.89', reason: 'Manual block', blockedAt: new Date(Date.now() - 604800000).toISOString(), expiresAt: null, attempts: 0 },
-    ]);
+    const [blockedIps, setBlockedIps] = useState([]);
     const [whitelistedIps, setWhitelistedIps] = useState([
         { id: 1, ip: '127.0.0.1', label: 'Localhost', addedAt: new Date(Date.now() - 30 * 86400000).toISOString() },
         { id: 2, ip: '10.0.0.1', label: 'Office Network', addedAt: new Date(Date.now() - 60 * 86400000).toISOString() },
     ]);
+    const [loading, setLoading] = useState(true);
     const [newIp, setNewIp] = useState('');
+    const [newReason, setNewReason] = useState('');
     const [showBlockModal, setShowBlockModal] = useState(false);
 
-    const unblockIp = (id) => {
-        if (confirm('Unblock this IP address?')) {
-            setBlockedIps(prev => prev.filter(ip => ip.id !== id));
+    const fetchBlockedIps = async () => {
+        setLoading(true);
+        try {
+            const response = await adminAPI.getIPBlocks();
+            if (response.success) {
+                setBlockedIps(response.data);
+            }
+        } catch (error) {
+            console.error('Failed to fetch blocked IPs:', error);
+        } finally {
+            setLoading(false);
         }
     };
 
-    const blockIp = () => {
+    useEffect(() => {
+        fetchBlockedIps();
+    }, []);
+
+    const unblockIp = async (id) => {
+        if (!confirm('Unblock this IP address?')) return;
+        try {
+            const response = await adminAPI.unblockIP(id);
+            if (response.success) {
+                setBlockedIps(prev => prev.filter(ip => ip._id !== id));
+            }
+        } catch (error) {
+            alert(error.message);
+        }
+    };
+
+    const blockIp = async () => {
         if (!newIp.trim()) return alert('Please enter an IP address');
-        const reason = prompt('Enter reason for blocking:') || 'Manual block';
-        setBlockedIps(prev => [...prev, {
-            id: Date.now(),
-            ip: newIp,
-            reason,
-            blockedAt: new Date().toISOString(),
-            expiresAt: null,
-            attempts: 0
-        }]);
-        setNewIp('');
-        setShowBlockModal(false);
+        try {
+            const response = await adminAPI.blockIP({ ip: newIp, reason: newReason || 'Manual block' });
+            if (response.success) {
+                setBlockedIps(prev => [response.data, ...prev]);
+                setNewIp('');
+                setNewReason('');
+                setShowBlockModal(false);
+            }
+        } catch (error) {
+            alert(error.message);
+        }
     };
 
     const removeWhitelist = (id) => {
@@ -103,16 +126,16 @@ const AdminIpManagement = () => {
                             </thead>
                             <tbody>
                                 {blockedIps.map((ip) => (
-                                    <tr key={ip.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                                    <tr key={ip._id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                                         <td style={{ padding: '1rem' }}>
                                             <code style={{ background: 'rgba(239, 68, 68, 0.1)', padding: '0.25rem 0.5rem', borderRadius: '4px', color: 'var(--error)', fontFamily: 'monospace' }}>{ip.ip}</code>
                                         </td>
                                         <td style={{ padding: '1rem', color: 'var(--text-secondary)' }}>{ip.reason}</td>
-                                        <td style={{ padding: '1rem', color: 'var(--text-muted)' }}>{new Date(ip.blockedAt).toLocaleDateString()}</td>
+                                        <td style={{ padding: '1rem', color: 'var(--text-muted)' }}>{new Date(ip.createdAt).toLocaleDateString()}</td>
                                         <td style={{ padding: '1rem', color: 'var(--text-muted)' }}>{ip.expiresAt ? new Date(ip.expiresAt).toLocaleDateString() : 'Never'}</td>
                                         <td style={{ padding: '1rem' }}>
                                             <button
-                                                onClick={() => unblockIp(ip.id)}
+                                                onClick={() => unblockIp(ip._id)}
                                                 style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.5rem 1rem', borderRadius: '6px', color: 'var(--success)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.85rem' }}
                                             >
                                                 <CheckCircle size={14} /> Unblock
@@ -161,7 +184,13 @@ const AdminIpManagement = () => {
                                 placeholder="Enter IP address (e.g., 192.168.1.100)"
                                 value={newIp}
                                 onChange={e => setNewIp(e.target.value)}
-                                style={{ width: '100%', padding: '0.75rem', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', marginBottom: '1.5rem', fontFamily: 'monospace' }}
+                                style={{ width: '100%', padding: '0.75rem', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', marginBottom: '1rem', fontFamily: 'monospace' }}
+                            />
+                            <textarea
+                                placeholder="Reason for blocking"
+                                value={newReason}
+                                onChange={e => setNewReason(e.target.value)}
+                                style={{ width: '100%', padding: '0.75rem', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', marginBottom: '1.5rem', minHeight: '80px', resize: 'vertical' }}
                             />
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
                                 <button onClick={() => setShowBlockModal(false)} style={{ flex: 1, padding: '0.75rem', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-secondary)', cursor: 'pointer' }}>Cancel</button>

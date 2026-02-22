@@ -4,24 +4,12 @@ import {
     AlertTriangle, Search, CheckCircle, XCircle, Shield,
     Clock, Eye, Trash2, Bell, RefreshCw, Filter
 } from 'lucide-react';
+import { adminAPI } from '../../utils/api';
 
 const AdminSecurityAlerts = () => {
     const [alerts, setAlerts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
-
-    useEffect(() => {
-        setTimeout(() => {
-            setAlerts([
-                { id: 1, type: 'brute_force', title: 'Brute Force Attempt Detected', description: 'Multiple failed login attempts from IP 192.168.1.100', severity: 'high', timestamp: new Date(Date.now() - 3600000).toISOString(), read: false, resolved: false },
-                { id: 2, type: 'suspicious_activity', title: 'Unusual Login Pattern', description: 'User logged in from new location: Tokyo, Japan', severity: 'medium', timestamp: new Date(Date.now() - 7200000).toISOString(), read: true, resolved: false },
-                { id: 3, type: 'rate_limit', title: 'Rate Limit Exceeded', description: 'API rate limit exceeded for endpoint /api/websites', severity: 'low', timestamp: new Date(Date.now() - 14400000).toISOString(), read: true, resolved: true },
-                { id: 4, type: 'ssl_expiry', title: 'SSL Certificate Expiring', description: 'SSL certificate for api.sitemonitor.com expires in 7 days', severity: 'high', timestamp: new Date(Date.now() - 86400000).toISOString(), read: false, resolved: false },
-                { id: 5, type: 'permission_change', title: 'Admin Permission Changed', description: 'Super Admin changed permissions for user admin@example.com', severity: 'info', timestamp: new Date(Date.now() - 172800000).toISOString(), read: true, resolved: true },
-            ]);
-            setLoading(false);
-        }, 500);
-    }, []);
 
     const getSeverityColor = (severity) => {
         switch (severity) {
@@ -31,6 +19,33 @@ const AdminSecurityAlerts = () => {
             default: return 'var(--primary)';
         }
     };
+
+    const fetchAlerts = async () => {
+        setLoading(true);
+        try {
+            const response = await adminAPI.getAuditLogs({ status: 'failure', limit: 50 });
+            if (response.success) {
+                setAlerts(response.data.logs.map(log => ({
+                    id: log._id,
+                    type: log.action.includes('LOGIN') ? 'brute_force' : 'suspicious_activity',
+                    title: `${log.action} Failure`,
+                    description: log.errorMessage || `An error occurred during ${log.action} on ${log.resourceName || log.endpoint}`,
+                    severity: log.action.includes('DELETE') || log.action.includes('SUSPEND') ? 'high' : 'medium',
+                    timestamp: log.timestamp,
+                    read: false, // Defaulting to false as we don't have read status in AuditLog yet
+                    resolved: false
+                })));
+            }
+        } catch (error) {
+            console.error('Failed to fetch security alerts:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchAlerts();
+    }, []);
 
     const markAsRead = (id) => {
         setAlerts(prev => prev.map(a => a.id === id ? { ...a, read: true } : a));

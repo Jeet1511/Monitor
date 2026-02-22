@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
+const Admin = require('../models/Admin');
 const auth = require('../middleware/auth');
 
 // @route   POST /api/auth/register
@@ -30,7 +31,16 @@ router.post('/register', [
         if (existingUser) {
             return res.status(400).json({
                 success: false,
-                message: 'Email already registered'
+                message: 'Email already registered as a user'
+            });
+        }
+
+        // Check if registered as admin
+        const existingAdmin = await Admin.findOne({ email });
+        if (existingAdmin) {
+            return res.status(400).json({
+                success: false,
+                message: 'This email is reserved for an admin account. Please use a different email or contact support.'
             });
         }
 
@@ -94,6 +104,15 @@ router.post('/login', [
         // Find user (only in users collection)
         const user = await User.findOne({ email });
         if (!user) {
+            // Role detection: Check if it's an admin trying to login here
+            const admin = await Admin.findOne({ email });
+            if (admin) {
+                return res.status(401).json({
+                    success: false,
+                    message: 'This is an admin account. Please use the Admin Login page to sign in.'
+                });
+            }
+
             return res.status(401).json({
                 success: false,
                 message: 'Invalid credentials'

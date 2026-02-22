@@ -179,12 +179,59 @@ router.get('/stats/comprehensive', adminAuth, async (req, res) => {
             ]
         }).select('name url lastStatus alerting.currentFailures');
 
+        // User Growth (last 7 days)
+        const userGrowth = await User.aggregate([
+            { $match: { createdAt: { $gte: sevenDaysAgo } } },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+                    count: { $sum: 1 }
+                }
+            },
+            { $sort: { _id: 1 } }
+        ]);
+
+        // Ping Performance (last 12 hours)
+        const twelveHoursAgo = new Date(now - 12 * 60 * 60 * 1000);
+        const pingPerformance = await PingLog.aggregate([
+            { $match: { timestamp: { $gte: twelveHoursAgo } } },
+            {
+                $group: {
+                    _id: { $hour: "$timestamp" },
+                    successful: { $sum: { $cond: [{ $eq: ["$status", "up"] }, 1, 0] } },
+                    failed: { $sum: { $cond: [{ $eq: ["$status", "down"] }, 1, 0] } }
+                }
+            },
+            { $sort: { _id: 1 } }
+        ]);
+
+        // Performance / Response Time History (last 10 data points)
+        const performanceHistory = await PingLog.aggregate([
+            { $match: { responseTime: { $gt: 0 } } },
+            { $sort: { timestamp: -1 } },
+            { $limit: 100 },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%H:%M", date: "$timestamp" } },
+                    avg: { $avg: "$responseTime" },
+                    timestamp: { $first: "$timestamp" }
+                }
+            },
+            { $sort: { timestamp: 1 } },
+            { $limit: 10 }
+        ]);
+
+        // Trends (Total vs Last Week)
+        const totalUsersLastWeek = await User.countDocuments({ createdAt: { $lt: sevenDaysAgo } });
+        const totalWebsitesLastWeek = await Website.countDocuments({ createdAt: { $lt: sevenDaysAgo } });
+
         res.json({
             success: true,
             data: {
                 // User metrics
                 users: {
                     total: totalUsers,
+                    totalLastWeek: totalUsersLastWeek,
                     active: activeUsers,
                     newToday: newUsersToday,
                     newWeek: newUsersWeek,
@@ -196,12 +243,15 @@ router.get('/stats/comprehensive', adminAuth, async (req, res) => {
                 // Website metrics
                 websites: {
                     total: totalWebsites,
+                    totalLastWeek: totalWebsitesLastWeek,
                     active: activeWebsites,
                     inactive: inactiveWebsites,
                     up: websitesUp,
                     down: websitesDown,
                     pending: websitesPending,
                     maintenance: websitesMaintenance,
+                    avgUptime: totalPings24h > 0 ? (successfulPings24h / totalPings24h) * 100 : 100,
+                    avgUptimeLastWeek: 100, // Placeholder for trend
                     keepAlive: keepAliveWebsites,
                     keepAliveByPlatform: keepAliveByPlatform.reduce((acc, p) => ({ ...acc, [p._id]: p.count }), {}),
                     byCategory: websitesByCategory.reduce((acc, c) => ({ ...acc, [c._id]: c.count }), {}),
@@ -218,6 +268,18 @@ router.get('/stats/comprehensive', adminAuth, async (req, res) => {
                         : 100,
                     avgResponseTime: Math.round(avgResponseTime[0]?.avg || 0),
                     totalAllTime: totalPingsAllTime
+                },
+                // Chart Data
+                userGrowth: {
+                    daily: userGrowth.map(u => ({ day: u._id, count: u.count }))
+                },
+                pingPerformance: {
+                    hourly: pingPerformance.map(p => ({ hour: p._id, successful: p.successful, failed: p.failed }))
+                },
+                performance: {
+                    responseTime: {
+                        history: performanceHistory.map(h => ({ timestamp: h._id, avg: Math.round(h.avg) }))
+                    }
                 },
                 // System metrics
                 system: systemStats,
@@ -313,53 +375,45 @@ router.get('/stats/system', adminAuth, async (req, res) => {
 });
 
 // @route   GET /api/admin/audit-logs
-// @desc    Get admin action audit logs (simulated)
+// @desc    Get admin action audit logs
 // @access  Admin
 router.get('/audit-logs', adminAuth, async (req, res) => {
     try {
-        // In production, you'd store audit logs in a separate collection
-        // For now, return recent admin actions based on user/website changes
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
+        const type = req.query.type;
+        const action = req.query.action;
+        const status = req.query.status;
+        const search = req.query.search;
 
-        const recentUserChanges = await User.find()
-            .sort({ updatedAt: -1 })
-            .limit(10)
-            .select('name email updatedAt createdAt');
+        const query = {};
+        if (type && type !== 'all') query.resourceType = type;
+        if (action) query.action = action;
+        if (status && status !== 'all') query.status = status;
+        if (search) {
+            query.$or = [
+                { resourceName: { $regex: search, $options: 'i' } },
+                { actorName: { $regex: search, $options: 'i' } },
+                { actorEmail: { $regex: search, $options: 'i' } },
+                { action: { $regex: search, $options: 'i' } }
+            ];
+        }
 
-        const recentWebsiteChanges = await Website.find()
-            .sort({ updatedAt: -1 })
-            .limit(10)
-            .select('name url updatedAt createdAt userId')
-            .populate('userId', 'name');
+        const logs = await AuditLog.find(query)
+            .sort({ timestamp: -1 })
+            .skip(skip)
+            .limit(limit);
 
-        // Combine and format as audit logs
-        const logs = [
-            ...recentUserChanges.map(u => ({
-                type: 'user',
-                action: u.createdAt.getTime() === u.updatedAt.getTime() ? 'created' : 'updated',
-                target: u.name,
-                targetId: u._id,
-                timestamp: u.updatedAt
-            })),
-            ...recentWebsiteChanges.map(w => ({
-                type: 'website',
-                action: w.createdAt.getTime() === w.updatedAt.getTime() ? 'created' : 'updated',
-                target: w.name,
-                targetId: w._id,
-                user: w.userId?.name || 'Unknown',
-                timestamp: w.updatedAt
-            }))
-        ].sort((a, b) => b.timestamp - a.timestamp);
+        const total = await AuditLog.countDocuments(query);
 
         res.json({
             success: true,
             data: {
-                logs: logs.slice(skip, skip + limit),
-                total: logs.length,
+                logs,
+                total,
                 page,
-                totalPages: Math.ceil(logs.length / limit)
+                totalPages: Math.ceil(total / limit)
             }
         });
     } catch (error) {

@@ -4,6 +4,7 @@ import {
     Lock, Shield, AlertTriangle, User, Globe, Clock, MapPin,
     RefreshCw, Check, X, Trash2, Eye, Ban, ChevronLeft, ChevronRight
 } from 'lucide-react';
+import { adminAPI } from '../../utils/api';
 import './AdminDashboard.css';
 
 const AdminSecurityPage = () => {
@@ -13,44 +14,76 @@ const AdminSecurityPage = () => {
     const [securityAlerts, setSecurityAlerts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [newIP, setNewIP] = useState('');
+    const [newReason, setNewReason] = useState('');
 
-    // Mock data - in production would come from API
-    useEffect(() => {
+    const fetchData = async () => {
         setLoading(true);
-        setTimeout(() => {
-            setLoginHistory([
-                { id: 1, user: 'test@email.com', ip: '192.168.1.1', location: 'New York, US', status: 'success', time: new Date() },
-                { id: 2, user: 'admin@site.com', ip: '10.0.0.1', location: 'London, UK', status: 'success', time: new Date(Date.now() - 3600000) },
-                { id: 3, user: 'unknown', ip: '203.45.67.89', location: 'Unknown', status: 'failed', time: new Date(Date.now() - 7200000) },
-                { id: 4, user: 'test@email.com', ip: '192.168.1.1', location: 'New York, US', status: 'success', time: new Date(Date.now() - 86400000) },
-            ]);
-            setBlockedIPs([
-                { id: 1, ip: '203.45.67.89', reason: 'Multiple failed logins', blockedAt: new Date(Date.now() - 86400000) },
-                { id: 2, ip: '185.192.70.12', reason: 'Suspicious activity', blockedAt: new Date(Date.now() - 172800000) },
-            ]);
-            setSecurityAlerts([
-                { id: 1, type: 'warning', message: '5 failed login attempts from IP 203.45.67.89', time: new Date(Date.now() - 3600000) },
-                { id: 2, type: 'info', message: 'New admin account created', time: new Date(Date.now() - 86400000) },
-                { id: 3, type: 'danger', message: 'Potential brute force attack detected', time: new Date(Date.now() - 7200000) },
-            ]);
+        try {
+            if (activeTab === 'logins') {
+                const response = await adminAPI.getAuditLogs({ action: 'LOGIN', limit: 20 });
+                if (response.success) {
+                    setLoginHistory(response.data.logs.map(log => ({
+                        id: log._id,
+                        user: log.actorEmail || log.actorName || 'Unknown',
+                        ip: log.ipAddress,
+                        location: log.ipGeolocation?.city ? `${log.ipGeolocation.city}, ${log.ipGeolocation.country}` : 'Unknown',
+                        status: log.status,
+                        time: log.timestamp
+                    })));
+                }
+            } else if (activeTab === 'ips') {
+                const response = await adminAPI.getIPBlocks();
+                if (response.success) {
+                    setBlockedIPs(response.data);
+                }
+            } else if (activeTab === 'alerts') {
+                const response = await adminAPI.getAuditLogs({ status: 'failure', limit: 20 });
+                if (response.success) {
+                    setSecurityAlerts(response.data.logs.map(log => ({
+                        id: log._id,
+                        type: log.action.includes('LOGIN') ? 'danger' : 'warning',
+                        message: `${log.action} failed for ${log.resourceName || log.actorEmail}`,
+                        time: log.timestamp
+                    })));
+                }
+            }
+        } catch (error) {
+            console.error('Failed to fetch security data:', error);
+        } finally {
             setLoading(false);
-        }, 1000);
-    }, []);
-
-    const handleBlockIP = () => {
-        if (newIP && /^(\d{1,3}\.){3}\d{1,3}$/.test(newIP)) {
-            setBlockedIPs(prev => [...prev, {
-                id: Date.now(),
-                ip: newIP,
-                reason: 'Manually blocked',
-                blockedAt: new Date()
-            }]);
-            setNewIP('');
         }
     };
 
-    const handleUnblockIP = (id) => {
-        setBlockedIPs(prev => prev.filter(ip => ip.id !== id));
+    useEffect(() => {
+        fetchData();
+    }, [activeTab]);
+
+    const handleBlockIP = async () => {
+        if (newIP && /^(\d{1,3}\.){3}\d{1,3}$/.test(newIP)) {
+            try {
+                const response = await adminAPI.blockIP({ ip: newIP, reason: newReason });
+                if (response.success) {
+                    setBlockedIPs(prev => [response.data, ...prev]);
+                    setNewIP('');
+                    setNewReason('');
+                }
+            } catch (error) {
+                alert(error.message);
+            }
+        } else {
+            alert('Please enter a valid IP address');
+        }
+    };
+
+    const handleUnblockIP = async (id) => {
+        try {
+            const response = await adminAPI.unblockIP(id);
+            if (response.success) {
+                setBlockedIPs(prev => prev.filter(ip => ip._id !== id));
+            }
+        } catch (error) {
+            alert(error.message);
+        }
     };
 
     const formatDate = (date) => new Date(date).toLocaleString();
@@ -208,7 +241,7 @@ const AdminSecurityPage = () => {
                                         </thead>
                                         <tbody>
                                             {blockedIPs.map(ip => (
-                                                <tr key={ip.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                                                <tr key={ip._id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                                                     <td style={{ padding: 'var(--spacing-md)', color: 'var(--error)', fontFamily: 'monospace', fontWeight: 600 }}>
                                                         {ip.ip}
                                                     </td>
@@ -216,11 +249,11 @@ const AdminSecurityPage = () => {
                                                         {ip.reason}
                                                     </td>
                                                     <td style={{ padding: 'var(--spacing-md)', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-                                                        {formatDate(ip.blockedAt)}
+                                                        {formatDate(ip.createdAt)}
                                                     </td>
                                                     <td style={{ padding: 'var(--spacing-md)', textAlign: 'right' }}>
                                                         <button
-                                                            onClick={() => handleUnblockIP(ip.id)}
+                                                            onClick={() => handleUnblockIP(ip._id)}
                                                             className="admin-btn"
                                                             style={{ color: 'var(--success)' }}
                                                         >

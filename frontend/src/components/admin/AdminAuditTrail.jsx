@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AdminLayout from './AdminLayout';
+import { adminAPI } from '../../utils/api';
 import {
     FileText, Search, Calendar, User, Clock, Filter,
     Download, Eye, ChevronLeft, ChevronRight, RefreshCw
@@ -10,68 +11,60 @@ const AdminAuditTrail = () => {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalLogs, setTotalLogs] = useState(0);
     const [filter, setFilter] = useState('all');
 
-    useEffect(() => {
-        setTimeout(() => {
-            const actions = [
-                { action: 'user.created', description: 'New user account created', category: 'users' },
-                { action: 'user.deleted', description: 'User account deleted', category: 'users' },
-                { action: 'user.suspended', description: 'User account suspended', category: 'users' },
-                { action: 'website.created', description: 'New website added for monitoring', category: 'websites' },
-                { action: 'website.deleted', description: 'Website removed from monitoring', category: 'websites' },
-                { action: 'admin.login', description: 'Admin logged into panel', category: 'security' },
-                { action: 'admin.logout', description: 'Admin logged out of panel', category: 'security' },
-                { action: 'admin.created', description: 'New admin account created', category: 'security' },
-                { action: 'settings.updated', description: 'System settings updated', category: 'system' },
-                { action: 'permission.changed', description: 'User permissions modified', category: 'security' },
-            ];
-            const admins = ['Super Admin', 'Admin User', 'System'];
-            const mockLogs = Array.from({ length: 50 }, (_, i) => {
-                const actionData = actions[Math.floor(Math.random() * actions.length)];
-                return {
-                    id: i + 1,
-                    timestamp: new Date(Date.now() - Math.random() * 30 * 24 * 3600000).toISOString(),
-                    admin: admins[Math.floor(Math.random() * admins.length)],
-                    action: actionData.action,
-                    description: actionData.description,
-                    category: actionData.category,
-                    ip: `192.168.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
-                    details: { targetId: `${Math.random().toString(36).substring(7)}`, success: Math.random() > 0.1 }
-                };
-            }).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-            setLogs(mockLogs);
+    const fetchLogs = async () => {
+        setLoading(true);
+        try {
+            const params = {
+                page,
+                limit: 15,
+                type: filter,
+                search: searchTerm
+            };
+            const response = await adminAPI.getAuditLogs(params);
+            if (response.success) {
+                setLogs(response.data.logs);
+                setTotalPages(response.data.totalPages);
+                setTotalLogs(response.data.total);
+            }
+        } catch (error) {
+            console.error('Failed to fetch audit logs:', error);
+        } finally {
             setLoading(false);
-        }, 500);
-    }, []);
+        }
+    };
+
+    useEffect(() => {
+        fetchLogs();
+    }, [page, filter]);
+
+    const handleSearch = (e) => {
+        if (e.key === 'Enter') {
+            setPage(1);
+            fetchLogs();
+        }
+    };
 
     const getCategoryColor = (category) => {
         switch (category) {
-            case 'users': return 'var(--primary)';
-            case 'websites': return 'var(--accent)';
-            case 'security': return 'var(--error)';
-            case 'system': return 'var(--warning)';
+            case 'user': return '#3b82f6';
+            case 'website': return '#10b981';
+            case 'admin': return '#ef4444';
+            case 'system': return '#f59e0b';
             default: return 'var(--text-muted)';
         }
     };
 
-    const filteredLogs = logs.filter(log => {
-        if (filter !== 'all' && log.category !== filter) return false;
-        if (searchTerm && !log.description.toLowerCase().includes(searchTerm.toLowerCase()) && !log.admin.toLowerCase().includes(searchTerm.toLowerCase())) return false;
-        return true;
-    });
-
-    const pageSize = 15;
-    const totalPages = Math.ceil(filteredLogs.length / pageSize);
-    const paginatedLogs = filteredLogs.slice((page - 1) * pageSize, page * pageSize);
-
     const exportLogs = () => {
-        const csv = logs.map(log => `${log.timestamp},${log.admin},${log.action},${log.description},${log.ip}`).join('\n');
-        const blob = new Blob([`Timestamp,Admin,Action,Description,IP\n${csv}`], { type: 'text/csv' });
+        const csv = logs.map(log => `${log.timestamp},${log.actorName},${log.action},${log.resourceName},${log.ipAddress}`).join('\n');
+        const blob = new Blob([`Timestamp,Actor,Action,Resource,IP\n${csv}`], { type: 'text/csv' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'audit_trail.csv';
+        a.download = `audit_trail_${new Date().toISOString()}.csv`;
         a.click();
     };
 
@@ -81,46 +74,39 @@ const AdminAuditTrail = () => {
                 <header className="admin-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem' }}>
                     <div>
                         <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <FileText size={28} style={{ color: 'var(--primary)' }} /> Audit Trail
+                            <FileText size={28} style={{ color: '#3b82f6' }} /> Audit Trail
                         </h1>
-                        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>Complete log of all administrative actions</p>
+                        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>Complete log of all administrative actions ({totalLogs} events)</p>
                     </div>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                         <button
                             onClick={exportLogs}
-                            style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border-color)', padding: '0.75rem 1.25rem', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}
+                            className="admin-btn"
+                            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                         >
                             <Download size={16} /> Export CSV
                         </button>
                         <button
-                            onClick={() => window.location.reload()}
-                            style={{ background: 'var(--primary)', color: 'white', border: 'none', padding: '0.75rem 1.5rem', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}
+                            onClick={fetchLogs}
+                            className="admin-btn admin-btn-primary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                         >
-                            <RefreshCw size={16} /> Refresh
+                            <RefreshCw size={16} className={loading ? 'spinning' : ''} /> Refresh
                         </button>
                     </div>
                 </header>
 
-                {/* Stats */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
-                    {['users', 'websites', 'security', 'system'].map(cat => (
-                        <div key={cat} style={{ background: 'var(--bg-glass)', padding: '1.5rem', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 700, color: getCategoryColor(cat) }}>{logs.filter(l => l.category === cat).length}</div>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textTransform: 'capitalize' }}>{cat} Events</div>
-                        </div>
-                    ))}
-                </div>
-
                 {/* Filters */}
-                <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'var(--bg-glass)', padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'var(--bg-glass)', padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid var(--border-color)', flex: 1, maxWidth: '400px' }}>
                         <Search size={18} style={{ color: 'var(--text-muted)' }} />
                         <input
                             type="text"
-                            placeholder="Search logs..."
+                            placeholder="Search by resource, actor, or action..."
                             value={searchTerm}
-                            onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-                            style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', outline: 'none', width: '200px' }}
+                            onChange={e => setSearchTerm(e.target.value)}
+                            onKeyDown={handleSearch}
+                            style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', outline: 'none', width: '100%' }}
                         />
                     </div>
                     <select
@@ -129,93 +115,127 @@ const AdminAuditTrail = () => {
                         style={{ background: 'var(--bg-glass)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.5rem 1rem', color: 'var(--text-primary)', cursor: 'pointer' }}
                     >
                         <option value="all">All Categories</option>
-                        <option value="users">Users</option>
-                        <option value="websites">Websites</option>
-                        <option value="security">Security</option>
+                        <option value="user">Users</option>
+                        <option value="website">Websites</option>
+                        <option value="admin">Admins</option>
                         <option value="system">System</option>
                     </select>
                 </div>
 
-                {loading ? (
+                {loading && logs.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '3rem' }}>
                         <div className="loading-spinner"></div>
-                        <p>Loading audit logs...</p>
+                        <p style={{ marginTop: '1rem', color: 'var(--text-muted)' }}>Loading audit logs...</p>
                     </div>
                 ) : (
                     <>
-                        <div style={{ background: 'var(--bg-glass)', borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+                        <div className="table-container" style={{ background: 'var(--bg-glass)', borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                 <thead>
-                                    <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
+                                    <tr style={{ borderBottom: '1px solid var(--border-color)', background: 'rgba(0,0,0,0.2)' }}>
                                         <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>TIMESTAMP</th>
-                                        <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>ADMIN</th>
+                                        <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>ACTOR</th>
                                         <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>ACTION</th>
-                                        <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>CATEGORY</th>
-                                        <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>IP</th>
+                                        <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>RESOURCE</th>
+                                        <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>STATUS</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {paginatedLogs.map((log) => (
-                                        <tr key={log.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                                            <td style={{ padding: '1rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                    <Clock size={14} />
-                                                    {new Date(log.timestamp).toLocaleString()}
-                                                </div>
+                                    {logs.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="5" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                                                No logs found matching your criteria.
                                             </td>
-                                            <td style={{ padding: '1rem' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                    <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '0.75rem', fontWeight: 600 }}>
-                                                        {log.admin[0]}
-                                                    </div>
-                                                    <span style={{ color: 'var(--text-primary)' }}>{log.admin}</span>
-                                                </div>
-                                            </td>
-                                            <td style={{ padding: '1rem' }}>
-                                                <div style={{ fontWeight: 500, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>{log.description}</div>
-                                                <code style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{log.action}</code>
-                                            </td>
-                                            <td style={{ padding: '1rem' }}>
-                                                <span style={{
-                                                    background: `${getCategoryColor(log.category)}20`,
-                                                    color: getCategoryColor(log.category),
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '4px',
-                                                    fontSize: '0.75rem',
-                                                    fontWeight: 600,
-                                                    textTransform: 'capitalize'
-                                                }}>{log.category}</span>
-                                            </td>
-                                            <td style={{ padding: '1rem', color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '0.85rem' }}>{log.ip}</td>
                                         </tr>
-                                    ))}
+                                    ) : (
+                                        logs.map((log) => (
+                                            <tr key={log._id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                                                <td style={{ padding: '1rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                        <Clock size={14} />
+                                                        {new Date(log.timestamp).toLocaleString()}
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: '1rem' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                        <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: log.actorType === 'admin' ? '#ef4444' : '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '0.75rem', fontWeight: 600 }}>
+                                                            {log.actorName?.charAt(0) || 'A'}
+                                                        </div>
+                                                        <div>
+                                                            <div style={{ color: 'var(--text-primary)', fontSize: '0.9rem', fontWeight: 500 }}>{log.actorName}</div>
+                                                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{log.actorEmail}</div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: '1rem' }}>
+                                                    <span style={{
+                                                        padding: '2px 8px',
+                                                        borderRadius: '4px',
+                                                        fontSize: '0.7rem',
+                                                        fontWeight: 700,
+                                                        background: 'rgba(255,255,255,0.05)',
+                                                        color: 'var(--text-primary)',
+                                                        border: '1px solid var(--border-color)'
+                                                    }}>
+                                                        {log.action}
+                                                    </span>
+                                                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                                                        {log.method} {log.endpoint}
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: '1rem' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                        <span style={{
+                                                            background: `${getCategoryColor(log.resourceType)}20`,
+                                                            color: getCategoryColor(log.resourceType),
+                                                            padding: '0.25rem 0.6rem',
+                                                            borderRadius: '4px',
+                                                            fontSize: '0.7rem',
+                                                            fontWeight: 600,
+                                                            textTransform: 'uppercase'
+                                                        }}>{log.resourceType}</span>
+                                                        <span style={{ color: 'var(--text-primary)', fontSize: '0.9rem' }}>{log.resourceName || (log.resourceId ? `ID: ${log.resourceId.substring(0, 8)}...` : 'N/A')}</span>
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: '1rem' }}>
+                                                    <span className={`badge badge-${log.status === 'success' ? 'success' : 'error'}`} style={{ fontSize: '0.7rem' }}>
+                                                        {log.status}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
                                 </tbody>
                             </table>
                         </div>
 
                         {/* Pagination */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                                Showing {((page - 1) * pageSize) + 1} - {Math.min(page * pageSize, filteredLogs.length)} of {filteredLogs.length}
+                        {totalPages > 1 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem' }}>
+                                <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                                    Showing {((page - 1) * 15) + 1} - {Math.min(page * 15, totalLogs)} of {totalLogs}
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <button
+                                        onClick={() => setPage(p => Math.max(1, p - 1))}
+                                        disabled={page === 1}
+                                        className="admin-btn"
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                                    >
+                                        <ChevronLeft size={16} /> Prev
+                                    </button>
+                                    <span style={{ padding: '0 1rem', color: 'var(--text-primary)', fontWeight: 600 }}>{page} / {totalPages}</span>
+                                    <button
+                                        onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                                        disabled={page === totalPages}
+                                        className="admin-btn"
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                                    >
+                                        Next <ChevronRight size={16} />
+                                    </button>
+                                </div>
                             </div>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                <button
-                                    onClick={() => setPage(p => Math.max(1, p - 1))}
-                                    disabled={page === 1}
-                                    style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-glass)', color: page === 1 ? 'var(--text-muted)' : 'var(--text-secondary)', cursor: page === 1 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
-                                >
-                                    <ChevronLeft size={14} /> Prev
-                                </button>
-                                <span style={{ padding: '0.5rem 1rem', color: 'var(--text-muted)' }}>Page {page} of {totalPages}</span>
-                                <button
-                                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                                    disabled={page === totalPages}
-                                    style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-glass)', color: page === totalPages ? 'var(--text-muted)' : 'var(--text-secondary)', cursor: page === totalPages ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
-                                >
-                                    Next <ChevronRight size={14} />
-                                </button>
-                            </div>
-                        </div>
+                        )}
                     </>
                 )}
             </div>

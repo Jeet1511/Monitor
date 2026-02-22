@@ -5,13 +5,14 @@ import {
     Clock, Database, Wrench, AlertTriangle, Check, X,
     Power, Palette, Key
 } from 'lucide-react';
+import { adminAPI } from '../../utils/api';
 import './AdminDashboard.css';
 
 const AdminSettings = () => {
     const [settings, setSettings] = useState({
-        siteName: 'Hexatrix',
-        siteUrl: 'http://localhost:5173',
-        adminEmail: 'admin@example.com',
+        siteName: '',
+        siteUrl: '',
+        adminEmail: '',
         maxWebsitesPerUser: 10,
         defaultPingInterval: 5,
         maintenanceMode: false,
@@ -26,8 +27,25 @@ const AdminSettings = () => {
         apiRateLimit: 100,
         dataRetentionDays: 90
     });
+    const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+
+    useEffect(() => {
+        const fetchSettings = async () => {
+            try {
+                const response = await adminAPI.getSettings();
+                if (response.success) {
+                    setSettings(response.data);
+                }
+            } catch (error) {
+                console.error('Failed to fetch settings:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchSettings();
+    }, []);
 
     const handleChange = (key, value) => {
         setSettings(prev => ({ ...prev, [key]: value }));
@@ -37,17 +55,8 @@ const AdminSettings = () => {
     const handleSave = async () => {
         setSaving(true);
         try {
-            const token = localStorage.getItem('adminToken');
-            const response = await fetch('/api/admin/settings', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(settings)
-            });
-            const data = await response.json();
-            if (data.success) {
+            const response = await adminAPI.updateSettings(settings);
+            if (response.success) {
                 setSaved(true);
                 setTimeout(() => setSaved(false), 3000);
             }

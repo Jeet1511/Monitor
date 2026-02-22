@@ -172,14 +172,14 @@ const AdminWebsites = () => {
                                     </span>
                                 </td>
                                 <td>
-                                    <span style={{ fontWeight: 600, color: website.uptime >= 99 ? 'var(--success)' : 'var(--warning)' }}>
-                                        {website.uptime}%
+                                    <span style={{ fontWeight: 600, color: (website.stats?.uptimePercent24h || 100) >= 99 ? 'var(--success)' : 'var(--warning)' }}>
+                                        {website.stats?.uptimePercent24h || 100}%
                                     </span>
                                 </td>
                                 <td>
                                     <div className="flex items-center gap-xs">
                                         <Clock size={14} style={{ color: 'var(--text-muted)' }} />
-                                        {website.pingInterval}m
+                                        {website.monitoring?.interval || 5}m
                                     </div>
                                 </td>
                                 <td>
