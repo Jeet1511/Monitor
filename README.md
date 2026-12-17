@@ -1,6 +1,10 @@
-# Hexatrix 🚀
+# Hexatrix
 
-A professional full-stack web application for monitoring website uptime. Keep your websites alive 24/7 with automated pinging and real-time monitoring.
+Hexatrix tracks website uptime, response times, and failed requests. The public landing page has a sample monitor you can switch between healthy, timed-out, and recovered states.
+
+[Open Hexatrix](https://hexatrix.vercel.app/)
+
+![Hexatrix landing page with a sample endpoint monitor](./docs/portfolio-preview.webp)
 
 ![Hexatrix](https://img.shields.io/badge/status-active-success.svg)
 ![Node.js](https://img.shields.io/badge/node-18%2B-green.svg)
@@ -20,7 +24,7 @@ A professional full-stack web application for monitoring website uptime. Keep yo
 - React 18 + Vite
 - React Router for navigation
 - Lucide React for animated icons
-- Modern CSS with glassmorphism design
+- Responsive landing with an interactive sample monitor
 
 ### Backend
 - Node.js + Express
