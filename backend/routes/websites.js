@@ -93,7 +93,7 @@ router.put('/:id', auth, wrap(async(req,res)=>{
     }
     send(res,{website:await view(await Website.findById(site._id))});
 }));
-router.post('/:id/ping', auth, require('express-rate-limit').rateLimit({windowMs:60000,limit:5}), wrap(async(req,res)=>{
+router.post('/:id/ping', auth, require('express-rate-limit').rateLimit({windowMs:60000,limit:5,keyGenerator:req=>String(req.user._id),validate:{forwardedHeader:false}}), wrap(async(req,res)=>{
     const site=await owned(req,res); if(!site)return;
     const result=await service.pingWebsite(site);
     send(res,{website:await view(site),diagnostic:result});

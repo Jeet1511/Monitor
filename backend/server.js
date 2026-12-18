@@ -2,13 +2,16 @@ require('dotenv').config();
 const express=require('express');
 const cors=require('cors');
 const helmet=require('helmet');
-const {rateLimit}=require('express-rate-limit');
+const {rateLimit,ipKeyGenerator}=require('express-rate-limit');
 const mongoose=require('mongoose');
 const connect=require('./config/db');
 const service=require('./services/pingService');
 const Heartbeat=require('./models/WorkerHeartbeat');
 let initialized=false;
 const app=express();
+// Render places this HTTP listener behind its ingress proxy. Trust only the last hop.
+if (process.env.RENDER==='true') app.set('trust proxy',1);
+const rateLimitOptions={keyGenerator:req=>ipKeyGenerator(req.ip),validate:{forwardedHeader:false}};
 const origins=(process.env.FRONTEND_URL || 'https://hexatrix.vercel.app,http://localhost:5173').split(',').map(value=>value.trim().replace(/\/$/,''));
 app.use(helmet());
 app.use(cors({origin:(origin,done)=>done(null,!origin||origins.includes(origin)),credentials:true}));
@@ -23,15 +26,15 @@ async function ready(_req,res){
     }catch{res.status(503).json({status:'unavailable'});}
 }
 app.get(['/','/health','/readyz'],ready);
-app.use('/api',rateLimit({windowMs:60000,limit:120}));
+app.use('/api',rateLimit({...rateLimitOptions,windowMs:60000,limit:120}));
 app.use('/api', (req,res,next)=>{
     res.set('Cache-Control','no-store');
-    if(mongoose.connection.readyState!==1)return res.status(503).json({success:false,message:'Database is temporarily unavailable.'});
+    if(mongoose.connection.readyState!==1||(require.main===module&&!initialized))return res.status(503).json({success:false,message:'Database is temporarily unavailable.'});
     if(!['GET','HEAD','OPTIONS'].includes(req.method) && req.headers.origin && !origins.includes(req.headers.origin))
         return res.status(403).json({success:false,message:'Origin not allowed'});
     next();
 });
-const loginLimiter=rateLimit({windowMs:15*60000,limit:30});
+const loginLimiter=rateLimit({...rateLimitOptions,windowMs:15*60000,limit:30});
 app.use(['/api/auth/login','/api/auth/register','/api/admin/login'],loginLimiter);
 app.use(require('./middleware/ipTracker'));
 app.use('/api/auth',require('./routes/auth'));

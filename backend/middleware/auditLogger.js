@@ -45,13 +45,13 @@ const auditLogger = async (req, res, next) => {
                     ipGeolocation: req.ipGeolocation,
                     userAgent: req.headers['user-agent'],
                     method: req.method,
-                    endpoint: req.originalUrl,
+                    endpoint: req.baseUrl + req.path,
                     details: sanitizeDetails(req.body, req.params, req.query),
                     status: res.statusCode < 400 ? 'success' : 'failure',
                     errorMessage: res.statusCode >= 400 ? data.message : null
                 });
             } catch (error) {
-                console.error('Audit Log Error:', error);
+                console.error('Audit log error:', error.name);
             }
         });
 
