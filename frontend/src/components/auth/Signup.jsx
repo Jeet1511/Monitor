@@ -6,7 +6,7 @@ import { Activity, Mail, Lock, User, ArrowRight, Eye, EyeOff, CheckCircle2 } fro
 const Signup = () => {
     const navigate = useNavigate();
     const { register } = useAuth();
-    const [formData, setFormData] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+    const [formData, setFormData] = useState({ name: '', email: '', password: '', confirmPassword: '', invite: '' });
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -17,7 +17,7 @@ const Signup = () => {
     };
 
     const passwordRequirements = [
-        { text: 'At least 6 characters', met: formData.password.length >= 6 }
+        { text: 'At least 10 characters', met: formData.password.length >= 10 }
     ];
 
     const handleSubmit = async (e) => {
@@ -31,7 +31,7 @@ const Signup = () => {
         setLoading(true);
         setError('');
 
-        const result = await register(formData.name, formData.email, formData.password);
+        const result = await register(formData.name, formData.email, formData.password, formData.invite);
 
         if (result.success) {
             navigate('/dashboard');
@@ -236,6 +236,9 @@ const Signup = () => {
                             </div>
                         </div>
 
+                        <label className="form-label" htmlFor="pilot-invite">Pilot invitation code</label>
+                        <input id="pilot-invite" className="form-input" name="invite" type="password" autoComplete="off" value={formData.invite} onChange={handleChange} />
+                        <p style={{fontSize:12,color:'var(--text-secondary)',margin:'8px 0'}}>Existing users can sign in directly. New accounts require an invitation during the pilot.</p>
                         <button
                             type="submit"
                             className="btn btn-primary w-full"

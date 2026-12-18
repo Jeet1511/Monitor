@@ -91,10 +91,10 @@ export const AuthProvider = ({ children }) => {
     };
 
     // User register
-    const register = async (name, email, password) => {
+    const register = async (name, email, password, invite) => {
         try {
             setError(null);
-            const data = await authAPI.register({ name, email, password });
+            const data = await authAPI.register({ name, email, password, invite });
 
             setUser(data.data.user);
             return { success: true };

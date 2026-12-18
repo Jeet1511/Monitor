@@ -15,6 +15,8 @@ test('replica-set scheduler, tenant boundaries and deletion', {skip:process.env.
     let server;
     try{
         process.env.JWT_SECRET='integration-only-secret';
+        process.env.ALLOW_REGISTRATION='false';
+        process.env.PILOT_INVITE_CODE='fixture-invite-code-not-secret';
         process.env.MONITOR_TARGETS='https://example.com/health';
         await mongoose.connect(db.getUri());
         await Promise.all([Website,PingLog,IncidentEvent,Delivery,User].map(model=>model.init()));
@@ -35,6 +37,10 @@ test('replica-set scheduler, tenant boundaries and deletion', {skip:process.env.
         assert.equal((await Website.findById(site._id)).observedState,'up');
         server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
         const base='http://127.0.0.1:'+server.address().port;
+        const register=invite=>fetch(base+'/api/auth/register',{method:'POST',headers:{'content-type':'application/json'},
+            body:JSON.stringify({name:'Invited user',email:'invited@example.test',password:'integration-password',invite})});
+        assert.equal((await register('invalid')).status,403);
+        assert.equal((await register(process.env.PILOT_INVITE_CODE)).status,201);
         async function login(email){
             const response=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:'integration-password'})});
             assert.equal(response.status,200);const cookie=response.headers.get('set-cookie');assert.ok(cookie.includes('HttpOnly'));return cookie.split(';')[0];

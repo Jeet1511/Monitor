@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
+const {timingSafeEqual}=require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
@@ -20,10 +21,18 @@ router.post('/logout', auth, async(req,res,next)=>{
 // @route   POST /api/auth/register
 // @desc    Register a new user (users only, not admins)
 // @access  Public
-router.post('/register', (req,res,next)=>process.env.ALLOW_REGISTRATION==='true'?next():res.status(403).json({success:false,message:'Registration is limited during the monitoring pilot.'}), [
+function allowRegistration(req,res,next) {
+    const configured=process.env.PILOT_INVITE_CODE;
+    const supplied=typeof req.body?.invite==='string'?req.body.invite:'';
+    const allowed=configured&&configured.length>=16&&Buffer.byteLength(supplied)===Buffer.byteLength(configured)&&
+        timingSafeEqual(Buffer.from(supplied),Buffer.from(configured));
+    if(process.env.ALLOW_REGISTRATION==='true'||allowed)return next();
+    return res.status(403).json({success:false,message:'A valid pilot invitation code is required.'});
+}
+router.post('/register', allowRegistration, [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Please enter a valid email'),
-    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters')
+    body('password').isLength({ min: 10, max: 72 }).withMessage('Password must be 10–72 characters')
 ], async (req, res) => {
     try {
         const errors = validationResult(req);
