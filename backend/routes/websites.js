@@ -1,250 +1,122 @@
 const express = require('express');
-const router = express.Router();
-const { body, validationResult } = require('express-validator');
+const mongoose = require('mongoose');
+const { randomBytes } = require('node:crypto');
 const Website = require('../models/Website');
 const PingLog = require('../models/PingLog');
+const IncidentEvent = require('../models/IncidentEvent');
+const Delivery = require('../models/Delivery');
 const auth = require('../middleware/auth');
-const pingService = require('../services/pingService');
-
-// @route   GET /api/websites
-// @desc    Get all websites for current user
-// @access  Private
-router.get('/', auth, async (req, res) => {
-    try {
-        const websites = await Website.find({ userId: req.user._id })
-            .sort({ createdAt: -1 });
-
-        res.json({
-            success: true,
-            data: { websites }
-        });
-    } catch (error) {
-        console.error('Fetch websites error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
+const service = require('../services/pingService');
+const config = require('../services/monitorConfig');
+const { PolicyError } = require('../services/targetPolicy');
+const router = express.Router();
+const wrap = fn => async (req, res, next) => {
+    try { await fn(req, res); } catch (error) {
+        if (error instanceof PolicyError || error.name === 'ValidationError' || error.code === 11000)
+            return res.status(400).json({ success: false, message: error instanceof PolicyError ? error.message : 'Invalid or duplicate monitor.' });
+        next(error);
     }
-});
-
-// @route   GET /api/websites/:id
-// @desc    Get single website with logs
-// @access  Private
-router.get('/:id', auth, async (req, res) => {
+};
+function send(res, data, code=200) { res.status(code).json({ success: true, data }); }
+async function view(site) {
+    const h = await service.history(site);
+    const value = site.toObject ? site.toObject() : { ...site };
+    delete value.headers;
+    delete value.leaseToken;
+    delete value.leaseUntil;
+    delete value.keepAlive;
+    value.stats = { ...value.stats, uptimePercent24h: h.success, avgResponseTime24h: h.median, coverage: h.coverage };
+    value.lastStatus = h.state;
+    return value;
+}
+async function owned(req, res) {
+    if (!mongoose.isValidObjectId(req.params.id)) { res.status(404).json({ success:false, message:'Monitor not found' }); return null; }
+    const site = await Website.findOne({ _id:req.params.id, userId:req.user._id });
+    if (!site) res.status(404).json({ success:false, message:'Monitor not found' });
+    return site;
+}
+router.get('/', auth, wrap(async (req,res)=> {
+    const sites = await Website.find({ userId:req.user._id }).sort({createdAt:-1});
+    send(res, { websites: await Promise.all(sites.map(view)) });
+}));
+router.post('/', auth, wrap(async (req,res)=> {
+    const settings = config(req.body);
+    const session = await mongoose.startSession();
+    let site;
     try {
-        const website = await Website.findOne({
-            _id: req.params.id,
-            userId: req.user._id
+        await session.withTransaction(async () => {
+            await mongoose.connection.collection('monitorBudgets').updateOne({ _id:'pilot' }, { $inc:{revision:1} }, { upsert:true, session });
+            if (await Website.countDocuments({userId:req.user._id}).session(session) >= Math.min(5,req.user.limits?.maxWebsites || 5) ||
+                await Website.countDocuments({isActive:true}).session(session) >= 5)
+                throw new PolicyError('Pilot monitor capacity is full.');
+            if (await Website.exists({userId:req.user._id,url:settings.url}).session(session)) throw new PolicyError('Monitor already exists.');
+            [site] = await Website.create([{...settings,userId:req.user._id,scheduleSince:new Date()}],{session});
         });
-
-        if (!website) {
-            return res.status(404).json({
-                success: false,
-                message: 'Website not found'
+    } finally { await session.endSession(); }
+    send(res,{website:await view(site)},201);
+}));
+router.get('/:id/history', auth, wrap(async(req,res)=>{
+    const site=await owned(req,res); if(!site)return;
+    const hours={ '24h':24,'7d':168,'30d':720 }[req.query.window || '24h'];
+    if(!hours) return res.status(400).json({success:false,message:'Invalid time window'});
+    const history=await service.history(site,hours);
+    send(res,{history,incidents:await IncidentEvent.find({websiteId:site._id,userId:req.user._id}).sort({observedAt:-1}).limit(100)});
+}));
+router.get('/:id', auth, wrap(async(req,res)=>{
+    const site=await owned(req,res); if(!site)return;
+    const history=await service.history(site);
+    send(res,{website:await view(site),logs:history.logs.slice(-50).reverse(),history,
+        incidents:await IncidentEvent.find({websiteId:site._id,userId:req.user._id}).sort({observedAt:-1}).limit(100)});
+}));
+router.put('/:id', auth, wrap(async(req,res)=>{
+    const site=await owned(req,res); if(!site)return;
+    if (Object.keys(req.body).length === 1 && req.body.isActive === false) {
+        await Website.updateOne({_id:site._id,userId:req.user._id},{$set:{isActive:false,leaseToken:null,leaseUntil:null}});
+    } else {
+        const settings=config(req.body,site);
+        const reset = settings.url!==site.url || settings.monitoring.interval!==site.monitoring.interval ||
+            settings.monitoring.method!==site.monitoring.method || settings.monitoring.timeout!==site.monitoring.timeout ||
+            JSON.stringify(settings.expected.statusCodes)!==JSON.stringify(site.expected.statusCodes) ||
+            settings.expected.contentMatch!==site.expected.contentMatch || settings.isActive!==site.isActive ||
+            settings.maintenance.enabled!==site.maintenance.enabled;
+        const update={...settings,leaseToken:null,leaseUntil:null};
+        if(reset)Object.assign(update,{scheduleSince:new Date(),lastScheduledAt:null,observedState:'pending',failureCount:0,successCount:0,lastStatus:'pending'});
+        const session=await mongoose.startSession();
+        try {
+            await session.withTransaction(async()=>{
+                await mongoose.connection.collection('monitorBudgets').updateOne({_id:'pilot'},{$inc:{revision:1}},{upsert:true,session});
+                if(settings.isActive&&!site.isActive&&await Website.countDocuments({isActive:true}).session(session)>=5)
+                    throw new PolicyError('Pilot monitor capacity is full.');
+                await Website.updateOne({_id:site._id,userId:req.user._id},{$set:update,...(reset?{$inc:{scheduleVersion:1}}:{})},{runValidators:true,session});
             });
-        }
-
-        const logs = await PingLog.find({ websiteId: website._id })
-            .sort({ createdAt: -1 })
-            .limit(50);
-
-        res.json({
-            success: true,
-            data: { website, logs }
-        });
-    } catch (error) {
-        console.error('Fetch website error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
+        } finally { await session.endSession(); }
     }
-});
-
-// @route   POST /api/websites
-// @desc    Add new website
-// @access  Private
-router.post('/', auth, [
-    body('name').trim().notEmpty().withMessage('Name is required'),
-    body('url').isURL().withMessage('Please enter a valid URL'),
-    body('pingInterval').optional().isIn([1, 5, 15, 30, 60]).withMessage('Invalid ping interval')
-], async (req, res) => {
-    try {
-        const errors = validationResult(req);
-        if (!errors.isEmpty()) {
-            return res.status(400).json({
-                success: false,
-                errors: errors.array()
-            });
-        }
-
-        const { name, url, pingInterval, ...otherSettings } = req.body;
-
-        const existingWebsite = await Website.findOne({
-            userId: req.user._id,
-            url
-        });
-
-        if (existingWebsite) {
-            return res.status(400).json({
-                success: false,
-                message: 'This URL is already being monitored'
-            });
-        }
-
-        const website = await Website.create({
-            userId: req.user._id,
-            name,
-            url,
-            monitoring: {
-                interval: pingInterval || 5,
-                ...otherSettings.monitoring
-            },
-            ...otherSettings
-        });
-
-        // Trigger immediate ping
-        pingService.pingWebsite(website).catch(err => console.error('Initial ping error:', err));
-
-        res.status(201).json({
-            success: true,
-            message: 'Website added successfully',
-            data: { website }
-        });
-    } catch (error) {
-        console.error('Add website error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
+    send(res,{website:await view(await Website.findById(site._id))});
+}));
+router.post('/:id/ping', auth, require('express-rate-limit').rateLimit({windowMs:60000,limit:5}), wrap(async(req,res)=>{
+    const site=await owned(req,res); if(!site)return;
+    const result=await service.pingWebsite(site);
+    send(res,{website:await view(site),diagnostic:result});
+}));
+router.post('/:id/public', auth, wrap(async(req,res)=>{
+    const site=await owned(req,res); if(!site)return;
+    if(req.body.enabled===true){
+        const slug=site.publicSlug || randomBytes(15).toString('hex');
+        await Website.updateOne({_id:site._id,userId:req.user._id},{$set:{publicSlug:slug}});
+        return send(res,{slug});
     }
-});
-
-// @route   PUT /api/websites/:id
-// @desc    Update website
-// @access  Private
-router.put('/:id', auth, [
-    body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
-    body('pingInterval').optional().isIn([1, 5, 15, 30, 60]).withMessage('Invalid ping interval'),
-    body('isActive').optional().isBoolean().withMessage('isActive must be boolean')
-], async (req, res) => {
-    try {
-        const errors = validationResult(req);
-        if (!errors.isEmpty()) {
-            return res.status(400).json({
-                success: false,
-                errors: errors.array()
-            });
-        }
-
-        const website = await Website.findOne({
-            _id: req.params.id,
-            userId: req.user._id
-        });
-
-        if (!website) {
-            return res.status(404).json({
-                success: false,
-                message: 'Website not found'
-            });
-        }
-
-        const { name, pingInterval, isActive, monitoring, expected, headers, keepAlive, alerting } = req.body;
-
-        if (name !== undefined) website.name = name;
-        if (isActive !== undefined) website.isActive = isActive;
-
-        // Complex objects merge
-        if (pingInterval !== undefined) website.monitoring.interval = pingInterval;
-        if (monitoring) website.monitoring = { ...website.monitoring, ...monitoring };
-        if (expected) website.expected = { ...website.expected, ...expected };
-        if (headers) website.headers = headers;
-        if (keepAlive) website.keepAlive = { ...website.keepAlive, ...keepAlive };
-        if (alerting) website.alerting = { ...website.alerting, ...alerting };
-
-        await website.save();
-
-        res.json({
-            success: true,
-            message: 'Website updated',
-            data: { website }
-        });
-    } catch (error) {
-        console.error('Update website error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
-    }
-});
-
-// @route   DELETE /api/websites/:id
-// @desc    Delete website
-// @access  Private
-router.delete('/:id', auth, async (req, res) => {
-    try {
-        const website = await Website.findOne({
-            _id: req.params.id,
-            userId: req.user._id
-        });
-
-        if (!website) {
-            return res.status(404).json({
-                success: false,
-                message: 'Website not found'
-            });
-        }
-
-        await PingLog.deleteMany({ websiteId: website._id });
-        await website.deleteOne();
-
-        res.json({
-            success: true,
-            message: 'Website deleted'
-        });
-    } catch (error) {
-        console.error('Delete website error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
-    }
-});
-
-// @route   POST /api/websites/:id/ping
-// @desc    Manually trigger ping for a website
-// @access  Private
-router.post('/:id/ping', auth, async (req, res) => {
-    try {
-        const website = await Website.findOne({
-            _id: req.params.id,
-            userId: req.user._id
-        });
-
-        if (!website) {
-            return res.status(404).json({
-                success: false,
-                message: 'Website not found'
-            });
-        }
-
-        const result = await pingService.pingWebsite(website);
-
-        res.json({
-            success: true,
-            message: result.success ? 'Ping completed' : 'Ping failed',
-            data: { website }
-        });
-    } catch (error) {
-        console.error('Manual ping error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
-    }
-});
-
+    await Website.updateOne({_id:site._id,userId:req.user._id},{$unset:{publicSlug:1}});
+    send(res,{slug:null});
+}));
+router.delete('/:id', auth, wrap(async(req,res)=>{
+    const site=await owned(req,res); if(!site)return;
+    const session=await mongoose.startSession();
+    try{await session.withTransaction(async()=>{
+        await Website.deleteOne({_id:site._id,userId:req.user._id},{session});
+        await PingLog.deleteMany({websiteId:site._id},{session});
+        await IncidentEvent.deleteMany({websiteId:site._id},{session}); await Delivery.deleteMany({websiteId:site._id},{session});
+    });}finally{await session.endSession();}
+    send(res,{deleted:true});
+}));
 module.exports = router;
-
-
-module.exports = router;
+module.exports.view = view;

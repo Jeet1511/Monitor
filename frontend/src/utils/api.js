@@ -1,30 +1,24 @@
-// TEMPORARY HARDCODED FIX - Bypassing environment variable issues
-const API_URL = 'https://sitemonitor-9iaz.onrender.com';
-
-// Helper to get auth token (separate storage for user and admin)
-const getToken = () => localStorage.getItem('token');
+const API_URL = '';
 const getAdminToken = () => localStorage.getItem('adminToken');
 
-// Base fetch with auth
 const fetchWithAuth = async (endpoint, options = {}, useAdminToken = false) => {
-    const token = useAdminToken ? getAdminToken() : getToken();
-
-    const config = {
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...(token && { Authorization: `Bearer ${token}` }),
-            ...options.headers,
-        },
-    };
-
-    const response = await fetch(`${API_URL}${endpoint}`, config);
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Something went wrong');
+    const token = useAdminToken ? getAdminToken() : null;
+    const signal = options.signal || AbortSignal.timeout(20000);
+    let response;
+    try {
+        response = await fetch(API_URL + endpoint, {
+            ...options, signal, credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }), ...options.headers }
+        });
+    } catch (error) {
+        throw new Error(error.name === 'TimeoutError' ? 'The API is taking too long. Please retry.' : 'Unable to connect to Hexatrix.');
     }
-
+    const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+        const error = new Error(data.message || data.errors?.[0]?.msg || 'Service unavailable. Please retry.');
+        error.status = response.status;
+        throw error;
+    }
     return data;
 };
 
@@ -43,6 +37,7 @@ export const authAPI = {
         }),
 
     getMe: () => fetchWithAuth('/api/auth/me'),
+    logout: () => fetchWithAuth('/api/auth/logout', {method:'POST'}),
 
     updateProfile: (data) =>
         fetchWithAuth('/api/auth/profile', {
@@ -66,6 +61,8 @@ export const adminAuthAPI = {
 export const websitesAPI = {
     getAll: () => fetchWithAuth('/api/websites'),
 
+    history: (id, window) => fetchWithAuth('/api/websites/'+id+'/history?window='+window),
+    publish: (id, enabled) => fetchWithAuth('/api/websites/'+id+'/public', {method:'POST',body:JSON.stringify({enabled})}),
     getOne: (id) => fetchWithAuth(`/api/websites/${id}`),
 
     create: (data) =>

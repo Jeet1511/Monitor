@@ -13,6 +13,8 @@ router.get('/', auth, async (req, res) => {
         const user = await User.findById(req.user._id)
             .select('-password -security.twoFactorSecret');
 
+        user.security.twoFactorEnabled = false;
+        if(user.notifications?.webhook) user.notifications.webhook.url = null;
         res.json({
             success: true,
             data: { user }
@@ -114,6 +116,7 @@ router.put('/password', auth, [
 
         // Hash new password
         user.password = await bcrypt.hash(newPassword, 12);
+        user.sessionVersion = (user.sessionVersion || 0) + 1;
         user.security.lastPasswordChange = new Date();
         await user.save();
 
@@ -133,35 +136,18 @@ router.put('/password', auth, [
 // @route   PUT /api/profile/notifications
 // @desc    Update notification preferences
 // @access  Private
-router.put('/notifications', auth, async (req, res) => {
-    try {
-        const { email, webhook, alertThreshold } = req.body;
-        const user = await User.findById(req.user._id);
+router.put('/notifications', auth, (_req,res)=>res.status(409).json({success:false,message:'Outbound channels are operator-managed during the pilot.'}));
 
-        if (email) {
-            user.notifications.email = { ...user.notifications.email, ...email };
-        }
-        if (webhook) {
-            user.notifications.webhook = { ...user.notifications.webhook, ...webhook };
-        }
-        if (alertThreshold !== undefined) {
-            user.notifications.alertThreshold = alertThreshold;
-        }
-
-        await user.save();
-
-        res.json({
-            success: true,
-            message: 'Notification preferences updated',
-            data: { notifications: user.notifications }
-        });
-    } catch (error) {
-        console.error('Update notifications error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error'
-        });
-    }
+router.get('/export',auth,async(req,res,next)=>{
+    try{
+        const Website=require('../models/Website'),PingLog=require('../models/PingLog'),IncidentEvent=require('../models/IncidentEvent');
+        const sites=await Website.find({userId:req.user._id}).select('name url monitoring createdAt isActive description tags').lean();
+        const ids=sites.map(site=>site._id);
+        const checks=await PingLog.find({websiteId:{$in:ids},trigger:'scheduled'}).select('websiteId scheduledAt status reason responseTime statusCode').lean();
+        const incidents=await IncidentEvent.find({userId:req.user._id}).select('websiteId observedAt kind reason').lean();
+        const account=await User.findById(req.user._id).select('name email createdAt phone company bio timezone').lean();
+        res.attachment('hexatrix-export.json').json({account,sites,checks,incidents});
+    }catch(err){next(err);}
 });
 
 // @route   PUT /api/profile/security
@@ -172,14 +158,10 @@ router.put('/security', auth, async (req, res) => {
         const { twoFactorEnabled } = req.body;
         const user = await User.findById(req.user._id);
 
-        if (twoFactorEnabled !== undefined) {
+        if (twoFactorEnabled === true) return res.status(409).json({ success:false, message:'Two-factor enrollment is unavailable.' });
+        if (twoFactorEnabled === false) {
             user.security.twoFactorEnabled = twoFactorEnabled;
-            // Note: In production, generate actual 2FA secret with speakeasy/otplib
-            if (twoFactorEnabled) {
-                user.security.twoFactorSecret = 'DEMO_SECRET_' + Date.now();
-            } else {
-                user.security.twoFactorSecret = null;
-            }
+            user.security.twoFactorSecret = null;
         }
 
         await user.save();
@@ -230,16 +212,23 @@ router.delete('/', auth, [
             });
         }
 
-        // Delete user's websites and logs
+        const mongoose = require('mongoose');
         const Website = require('../models/Website');
         const PingLog = require('../models/PingLog');
-
-        const websites = await Website.find({ userId: user._id });
-        for (const website of websites) {
-            await PingLog.deleteMany({ websiteId: website._id });
-        }
-        await Website.deleteMany({ userId: user._id });
-        await user.deleteOne();
+        const IncidentEvent = require('../models/IncidentEvent');
+        const Delivery = require('../models/Delivery');
+        const session = await mongoose.startSession();
+        try {
+            await session.withTransaction(async()=>{
+                const websites = await Website.find({userId:user._id}).select('_id').session(session);
+                const ids=websites.map(site=>site._id);
+                await Website.deleteMany({userId:user._id},{session});
+                await PingLog.deleteMany({websiteId:{$in:ids}},{session});
+                await IncidentEvent.deleteMany({userId:user._id},{session});
+                await Delivery.deleteMany({userId:user._id},{session});
+                await User.deleteOne({_id:user._id},{session});
+            });
+        } finally { await session.endSession(); }
 
         res.json({
             success: true,

@@ -15,6 +15,7 @@ import {
     Sun
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import './monitor.css';
 
 const DashboardLayout = ({ children }) => {
     const { user, logout } = useAuth();
@@ -44,7 +45,7 @@ const DashboardLayout = ({ children }) => {
 
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-        { path: '/websites', icon: Globe, label: 'Websites' },
+        { path: '/websites', icon: Globe, label: 'Monitors' },
         { path: '/analytics', icon: BarChart3, label: 'Analytics' },
         { path: '/profile', icon: User, label: 'Profile' },
         { path: '/settings', icon: Settings, label: 'Settings' }
@@ -53,7 +54,7 @@ const DashboardLayout = ({ children }) => {
     const isActive = (path) => location.pathname === path;
 
     return (
-        <div style={{ display: 'flex', minHeight: '100vh' }}>
+        <div className='mx-shell' style={{ display: 'flex', minHeight: '100vh' }}>
             {/* Mobile overlay */}
             {sidebarOpen && (
                 <div
@@ -237,7 +238,7 @@ const DashboardLayout = ({ children }) => {
                 }} className="mobile-header">
                     <Link to="/" className="flex items-center gap-sm">
                         <Activity size={24} style={{ color: 'var(--primary)' }} />
-                        <span style={{ fontWeight: 700 }} className="text-gradient">Site Monitor</span>
+                        <span style={{ fontWeight: 700 }} className="text-gradient">Hexatrix</span>
                     </Link>
                     <button
                         onClick={() => setSidebarOpen(!sidebarOpen)}

@@ -74,7 +74,7 @@ const userSchema = new mongoose.Schema({
     // Security Settings
     security: {
         twoFactorEnabled: { type: Boolean, default: false },
-        twoFactorSecret: { type: String, default: null },
+        twoFactorSecret: { type: String, default: null, select: false },
         lastPasswordChange: { type: Date, default: null },
         failedLoginAttempts: { type: Number, default: 0 },
         lockoutUntil: { type: Date, default: null }
@@ -94,6 +94,7 @@ const userSchema = new mongoose.Schema({
         default: null
     },
 
+    sessionVersion: { type: Number, default: 0 },
     // Plan & Limits
     plan: {
         type: String,

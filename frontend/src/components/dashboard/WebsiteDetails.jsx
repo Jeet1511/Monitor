@@ -1,334 +1,52 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import {useEffect,useState} from 'react';
+import {Link,useParams,useNavigate} from 'react-router-dom';
+import {websitesAPI} from '../../utils/api';
 import DashboardLayout from './DashboardLayout';
-import { websitesAPI } from '../../utils/api';
-import {
-    ArrowLeft,
-    ExternalLink,
-    Clock,
-    Zap,
-    CheckCircle2,
-    XCircle,
-    Activity,
-    RefreshCw,
-    Trash2
-} from 'lucide-react';
-
-const WebsiteDetails = () => {
-    const { id } = useParams();
-    const navigate = useNavigate();
-    const [website, setWebsite] = useState(null);
-    const [logs, setLogs] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [pinging, setPinging] = useState(false);
-
-    const fetchData = async () => {
-        try {
-            const data = await websitesAPI.getOne(id);
-            setWebsite(data.data.website);
-            setLogs(data.data.logs || []);
-        } catch (error) {
-            console.error('Failed to fetch website:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchData();
-    }, [id]);
-
-    const handlePing = async () => {
-        setPinging(true);
-        try {
-            await websitesAPI.ping(id);
-            fetchData();
-        } catch (error) {
-            console.error('Ping failed:', error);
-        } finally {
-            setPinging(false);
-        }
-    };
-
-    const handleDelete = async () => {
-        if (!confirm('Are you sure you want to delete this website?')) return;
-        try {
-            await websitesAPI.delete(id);
-            navigate('/websites');
-        } catch (error) {
-            alert('Failed to delete website');
-        }
-    };
-
-    const toggleActive = async () => {
-        try {
-            await websitesAPI.update(id, { isActive: !website.isActive });
-            fetchData();
-        } catch (error) {
-            console.error('Toggle failed:', error);
-        }
-    };
-
-    const formatDate = (date) => {
-        return new Date(date).toLocaleString();
-    };
-
-    if (loading) {
-        return (
-            <DashboardLayout>
-                <div className="loading-center" style={{ minHeight: '400px' }}>
-                    <div className="loading-spinner" />
-                </div>
-            </DashboardLayout>
-        );
-    }
-
-    if (!website) {
-        return (
-            <DashboardLayout>
-                <div className="card" style={{ textAlign: 'center', padding: 'var(--spacing-2xl)' }}>
-                    <h3>Website not found</h3>
-                    <Link to="/websites" className="btn btn-primary" style={{ marginTop: 'var(--spacing-lg)' }}>
-                        Back to Websites
-                    </Link>
-                </div>
-            </DashboardLayout>
-        );
-    }
-
-    return (
-        <DashboardLayout>
-            {/* Back link */}
-            <Link
-                to="/websites"
-                className="flex items-center gap-xs"
-                style={{
-                    color: 'var(--text-secondary)',
-                    marginBottom: 'var(--spacing-lg)',
-                    fontSize: '0.9rem'
-                }}
-            >
-                <ArrowLeft size={16} />
-                Back to Websites
-            </Link>
-
-            {/* Header */}
-            <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                marginBottom: 'var(--spacing-xl)',
-                flexWrap: 'wrap',
-                gap: 'var(--spacing-lg)'
-            }}>
-                <div>
-                    <div className="flex items-center gap-md" style={{ marginBottom: 'var(--spacing-sm)' }}>
-                        <h1 style={{ fontSize: '1.75rem' }}>{website.name}</h1>
-                        <span className={`badge badge-${website.lastStatus === 'up' ? 'success' : website.lastStatus === 'down' ? 'error' : 'warning'}`}>
-                            {website.lastStatus}
-                        </span>
-                    </div>
-                    <a
-                        href={website.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-xs"
-                        style={{ color: 'var(--text-secondary)' }}
-                    >
-                        {website.url}
-                        <ExternalLink size={14} />
-                    </a>
-                </div>
-
-                <div className="flex gap-sm">
-                    <button
-                        className="btn btn-secondary"
-                        onClick={handlePing}
-                        disabled={pinging}
-                    >
-                        <Zap size={18} className={pinging ? 'animate-pulse' : ''} />
-                        Ping Now
-                    </button>
-                    <button
-                        className={`btn ${website.isActive ? 'btn-secondary' : 'btn-primary'}`}
-                        onClick={toggleActive}
-                    >
-                        {website.isActive ? 'Pause' : 'Resume'}
-                    </button>
-                    <button
-                        className="btn btn-secondary"
-                        style={{ color: 'var(--error)' }}
-                        onClick={handleDelete}
-                    >
-                        <Trash2 size={18} />
-                    </button>
-                </div>
-            </div>
-
-            {/* Stats Cards */}
-            <div className="stats-grid" style={{ marginBottom: 'var(--spacing-xl)' }}>
-                <div className="stat-card">
-                    <div className="stat-icon" style={{ background: 'rgba(16, 185, 129, 0.1)' }}>
-                        <Activity size={24} style={{ color: 'var(--success)' }} />
-                    </div>
-                    <div className="stat-content">
-                        <div className="stat-value">{Math.round(website.stats?.uptimePercent24h || website.uptime || 0)}%</div>
-                        <div className="stat-label">Uptime</div>
-                    </div>
-                </div>
-
-                <div className="stat-card">
-                    <div className="stat-icon" style={{ background: 'rgba(99, 102, 241, 0.1)' }}>
-                        <Zap size={24} style={{ color: 'var(--primary)' }} />
-                    </div>
-                    <div className="stat-content">
-                        <div className="stat-value">{website.lastResponseTime || '--'}ms</div>
-                        <div className="stat-label">Response Time</div>
-                    </div>
-                </div>
-
-                <div className="stat-card">
-                    <div className="stat-icon" style={{ background: 'rgba(34, 211, 238, 0.1)' }}>
-                        <Clock size={24} style={{ color: 'var(--accent)' }} />
-                    </div>
-                    <div className="stat-content">
-                        <div className="stat-value">{website.monitoring?.interval || website.pingInterval || 5}m</div>
-                        <div className="stat-label">Ping Interval</div>
-                    </div>
-                </div>
-
-                <div className="stat-card">
-                    <div className="stat-icon" style={{ background: 'rgba(245, 158, 11, 0.1)' }}>
-                        <RefreshCw size={24} style={{ color: 'var(--warning)' }} />
-                    </div>
-                    <div className="stat-content">
-                        <div className="stat-value">{website.stats?.totalChecks || website.totalPings || 0}</div>
-                        <div className="stat-label">Total Pings</div>
-                    </div>
-                </div>
-            </div>
-
-            {/* SSL & Advanced Info */}
-            <div style={{
-                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                gap: 'var(--spacing-xl)', marginBottom: 'var(--spacing-xl)'
-            }}>
-                <div className="card" style={{ padding: 'var(--spacing-lg)' }}>
-                    <h3 style={{ fontSize: '1.1rem', marginBottom: 'var(--spacing-lg)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Shield size={20} style={{ color: 'var(--success)' }} />
-                        SSL Certificate
-                    </h3>
-                    {website.ssl?.enabled ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
-                            <div className="flex justify-between">
-                                <span style={{ color: 'var(--text-secondary)' }}>Status</span>
-                                <span style={{ color: website.ssl?.daysUntilExpiry > 7 ? 'var(--success)' : 'var(--error)', fontWeight: 600 }}>
-                                    {website.ssl?.daysUntilExpiry > 0 ? '✓ Valid' : '⚠ Expired'}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span style={{ color: 'var(--text-secondary)' }}>Expires In</span>
-                                <span style={{ fontWeight: 600 }}>{website.ssl?.daysUntilExpiry || 'N/A'} days</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span style={{ color: 'var(--text-secondary)' }}>Expiry Date</span>
-                                <span style={{ fontWeight: 600 }}>{website.ssl?.expiryDate ? new Date(website.ssl.expiryDate).toLocaleDateString() : 'N/A'}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span style={{ color: 'var(--text-secondary)' }}>Issuer</span>
-                                <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>{website.ssl?.issuer || 'N/A'}</span>
-                            </div>
-                        </div>
-                    ) : (
-                        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>SSL monitoring is disabled for this site.</p>
-                    )}
-                </div>
-
-                <div className="card" style={{ padding: 'var(--spacing-lg)' }}>
-                    <h3 style={{ fontSize: '1.1rem', marginBottom: 'var(--spacing-lg)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Settings size={20} style={{ color: 'var(--primary)' }} />
-                        Monitoring Config
-                    </h3>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
-                        <div className="flex justify-between">
-                            <span style={{ color: 'var(--text-secondary)' }}>Method</span>
-                            <span style={{ fontWeight: 600 }}>{website.monitoring?.method || 'GET'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span style={{ color: 'var(--text-secondary)' }}>Timeout</span>
-                            <span style={{ fontWeight: 600 }}>{website.monitoring?.timeout || 30}s</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span style={{ color: 'var(--text-secondary)' }}>Expected Status</span>
-                            <span style={{ fontWeight: 600 }}>{website.expected?.statusCodes?.join(', ') || '2xx'}</span>
-                        </div>
-                        {website.expected?.contentMatch && (
-                            <div className="flex justify-between">
-                                <span style={{ color: 'var(--text-secondary)' }}>Content Match</span>
-                                <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>"{website.expected.contentMatch}"</span>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* Ping History */}
-            <div>
-                <h2 style={{ fontSize: '1.25rem', marginBottom: 'var(--spacing-lg)' }}>
-                    Ping History
-                </h2>
-
-                {logs.length === 0 ? (
-                    <div className="card" style={{ textAlign: 'center', padding: 'var(--spacing-xl)' }}>
-                        <p style={{ color: 'var(--text-secondary)' }}>No ping history yet</p>
-                    </div>
-                ) : (
-                    <div className="table-container">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Status</th>
-                                    <th>Response Time</th>
-                                    <th>Status Code</th>
-                                    <th>Timestamp</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {logs.map((log) => (
-                                    <tr key={log._id}>
-                                        <td>
-                                            <div className="flex items-center gap-sm">
-                                                {log.status === 'up' ? (
-                                                    <CheckCircle2 size={16} style={{ color: 'var(--success)' }} />
-                                                ) : (
-                                                    <XCircle size={16} style={{ color: 'var(--error)' }} />
-                                                )}
-                                                <span style={{
-                                                    color: log.status === 'up' ? 'var(--success)' : 'var(--error)',
-                                                    fontWeight: 500
-                                                }}>
-                                                    {log.status.toUpperCase()}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td>{log.responseTime}ms</td>
-                                        <td>
-                                            <span className={`badge ${log.statusCode && log.statusCode < 400 ? 'badge-success' : 'badge-error'}`}>
-                                                {log.statusCode || 'N/A'}
-                                            </span>
-                                        </td>
-                                        <td style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                            {formatDate(log.createdAt)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-        </DashboardLayout>
-    );
-};
-
-export default WebsiteDetails;
+import './monitor.css';
+const labels={up:'Operational',down:'Down',suspect:'Suspect',recovering:'Recovering',unknown:'Unknown',delayed:'Monitoring delayed',pending:'Pending first check',paused:'Paused',maintenance:'Maintenance'};
+const utc=time=>time?new Date(time).toISOString().slice(0,16).replace('T',' ')+' UTC':'—';
+const metric=value=>value==null?'—':String(value);
+export function CheckStrip({rows=[]}){
+    return <div className="mx-strip" aria-label="Recent check history">{Array.from({length:24},(_,i)=>rows[rows.length-24+i]).map((row,i)=>
+        <span key={i} className={row?.status||'missing'} title={row?utc(row.scheduledAt)+' · '+row.status:'No observation'} />)}</div>;
+}
+function Plot({rows}){
+    const values=rows.slice(-60), max=Math.max(100,...values.filter(row=>row.status==='up').map(row=>row.responseTime||0));
+    const point=(row,i)=>[values.length<2?400:i/(values.length-1)*800,174-(row.responseTime/max)*155];
+    let segment='', paths=[];
+    values.forEach((row,i)=>{
+        if(row.status!=='up'){if(segment)paths.push(segment);segment='';return;}
+        const [x,y]=point(row,i);segment+=segment?' L'+x+' '+y:'M'+x+' '+y;
+    });if(segment)paths.push(segment);
+    return <svg viewBox="0 0 800 180" preserveAspectRatio="none" className="mx-chart" role="img" aria-label="Successful response times. Failed checks break the line.">
+        {[20,58,96,134,174].map(y=><path key={y} d={'M0 '+y+'H800'} stroke="currentColor" opacity=".18" strokeDasharray="4 6"/>)}
+        {paths.map((d,i)=><path key={i} d={d} fill="none" stroke="#C1FC48" strokeWidth="2" vectorEffect="non-scaling-stroke"/>)}
+        {values.map((row,i)=>{const [x,y]=point(row,i);return row.status==='up'?<circle key={i} cx={x} cy={y} r="3.5" fill="#C1FC48"/>:row.status==='down'?<path key={i} d={'M'+(x-5)+' 84l10 10m0-10-10 10'} stroke="#FF8069" strokeWidth="2"/>:null})}
+    </svg>;
+}
+export default function WebsiteDetails(){
+    const {id}=useParams();const navigate=useNavigate();
+    const [payload,setPayload]=useState(null),[period,setPeriod]=useState('24h'),[failure,setFailure]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[allChecks,setAllChecks]=useState(false);
+    const load=async()=>{try{const [site,history]=await Promise.all([websitesAPI.getOne(id),websitesAPI.history(id,period)]);
+        setPayload({...site.data,...history.data});setFailure('');}catch(error){setFailure(error.message);}};
+    useEffect(()=>{setPayload(null);load();const timer=setInterval(load,30000);return()=>clearInterval(timer);},[id,period]);
+    const action=async(fn)=>{setBusy(true);setNotice('');try{const result=await fn();setNotice(result||'Saved.');await load();}catch(error){setNotice(error.message);}finally{setBusy(false);}};
+    if(!payload)return <DashboardLayout><main className="mx"><Link to="/websites">← Monitors</Link><h1>{failure?'Unable to load monitor':'Loading monitor'}</h1>{failure&&<><p>{failure}</p><button onClick={load}>Retry</button></>}</main></DashboardLayout>;
+    const {website,history,incidents}=payload;const rows=history.logs||[];const timeline=history.timeline||rows;
+    return <DashboardLayout><main className="mx">
+        <Link className="mx-back" to="/websites">← Monitors</Link>
+        <div className="mx-top"><div><small>MONITOR / {website.category}</small><h1>{website.name}</h1><p className="mx-mono">{website.monitoring?.method} · Every {website.monitoring?.interval} min · Last observation {utc(website.lastScheduledAt)}</p></div>
+        <div className="mx-actions"><button disabled={busy} onClick={()=>action(async()=>{const value=await websitesAPI.ping(id);return 'Diagnostic: '+value.data.diagnostic.reason+' · '+value.data.diagnostic.responseTime+' ms';})}>Check now</button><button disabled={busy} onClick={()=>action(()=>websitesAPI.update(id,{isActive:!website.isActive}))}>{website.isActive?'Pause':'Resume'}</button></div></div>
+        {failure&&<p role="alert" className="mx-notice">Monitoring data could not refresh. {failure}</p>}{notice&&<p role="status" className="mx-notice">{typeof notice==='string'?notice:'Updated.'}</p>}
+        <div className="mx-period" aria-label="History window">{['24h','7d','30d'].map(window=><button key={window} aria-pressed={period===window} onClick={()=>setPeriod(window)}>{window}</button>)}</div>
+        <div className="mx-grid"><section>
+            <div className="mx-metrics"><div><small>Current state</small><strong className={'mx-state '+history.state}>{labels[history.state]||history.state}</strong></div><div><small>Check success</small><strong>{metric(history.success)}{history.success!=null?'%':''}</strong></div><div><small>Coverage</small><strong>{metric(history.coverage)}{history.coverage!=null?'%':''}</strong></div><div><small>Median</small><strong>{metric(history.median)}{history.median!=null?' ms':''}</strong></div></div>
+            <div className="mx-plot"><div className="mx-row"><h2>Response time</h2><small>SUCCESSFUL CHECKS · MS</small></div>{rows.length?<Plot rows={timeline}/>:<p className="mx-empty">Waiting for scheduled observations.</p>}<CheckStrip rows={timeline}/><p>{history.pass} passed · {history.fail} failed · {history.missing} missing</p><p className="mx-mono">{utc(history.from)} → {utc(history.to)}</p></div>
+            </section><section className="mx-ledger"><h2>Checks</h2><div className="mx-table-wrap"><table><thead><tr><th>Time</th><th>Result</th><th>HTTP</th><th>Elapsed</th></tr></thead><tbody>{rows.slice(allChecks?-50:-8).reverse().map(row=><tr key={row._id}><td>{utc(row.scheduledAt)}</td><td className={'mx-state '+row.status}>{row.reason}</td><td>{metric(row.statusCode)}</td><td>{metric(row.responseTime)} ms</td></tr>)}</tbody></table></div>
+            {!rows.length&&<p>No scheduled results in this window.</p>}{rows.length>8&&<button onClick={()=>setAllChecks(value=>!value)}>{allChecks?"Show fewer checks":"Show more checks"}</button>}
+        </section><aside><h2>Incident timeline</h2>{incidents?.length?incidents.map(event=><article key={event._id}><small>{utc(event.observedAt)}</small><h3>{event.kind==='opened'?'Incident confirmed':'Recovery confirmed'}</h3><p>{event.reason}</p></article>):<p className="mx-empty">No confirmed incidents.</p>}
+        <div className="mx-share"><h2>Public status</h2><p>Share the monitor name, state and check history. Check that the display name contains no private information.</p>
+        {website.publicSlug?<><Link to={'/status/'+website.publicSlug}>Open public page ↗</Link><button disabled={busy} onClick={()=>action(()=>websitesAPI.publish(id,false))}>Unpublish</button></>:<button disabled={busy} onClick={()=>{if(confirm('Publish the monitor display name and availability?'))action(()=>websitesAPI.publish(id,true));}}>Publish status</button>}
+        </div><button className="mx-danger" disabled={busy} onClick={()=>{if(confirm('Delete this monitor and its check history?'))action(async()=>{await websitesAPI.delete(id);navigate('/websites');});}}>Delete monitor</button></aside></div>
+    </main></DashboardLayout>;
+}

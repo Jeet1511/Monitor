@@ -40,7 +40,7 @@ export default function Landing() {
           <Activity size={22} aria-hidden="true" />
           Hexatrix
         </Link>
-        <a href="https://github.com/Jeet1511/Monitor">
+        <nav aria-label="Policies" style={{display:"flex",flexWrap:"wrap",gap:"16px"}}><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/cookies">Storage</Link><Link to="/security">Security</Link></nav><a href="https://github.com/Jeet1511/Monitor">
           Source on GitHub
           <ArrowUpRight size={16} aria-hidden="true" />
         </a>

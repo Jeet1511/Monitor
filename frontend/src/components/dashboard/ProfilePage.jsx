@@ -106,7 +106,7 @@ const ProfilePage = () => {
             });
             if (u.notifications) setNotifications(u.notifications);
             if (u.security) setSecurity({
-                twoFactorEnabled: u.security.twoFactorEnabled || false,
+                twoFactorEnabled: false,
                 lastPasswordChange: u.security.lastPasswordChange
             });
         } catch (error) {
@@ -203,7 +203,7 @@ const ProfilePage = () => {
 
     const tabs = [
         { id: 'profile', label: 'Profile', icon: User },
-        { id: 'notifications', label: 'Notifications', icon: Bell },
+
         { id: 'security', label: 'Security', icon: Shield },
         { id: 'danger', label: 'Danger Zone', icon: AlertTriangle }
     ];
@@ -214,7 +214,7 @@ const ProfilePage = () => {
                 <div className="loading-center">
                     <div className="loading-spinner"></div>
                 </div>
-            </DashboardLayout>
+            <div style={{padding:16}}><a href="/api/profile/export" download>Download account and monitoring data</a> · <a href="/privacy">Privacy notice</a></div></DashboardLayout>
         );
     }
 
@@ -659,7 +659,7 @@ const ProfilePage = () => {
                                 }}>
                                     <div>
                                         <p style={{ fontWeight: 600 }}>
-                                            {security.twoFactorEnabled ? '2FA is enabled' : '2FA is disabled'}
+                                            {security.twoFactorEnabled ? '2FA is enabled' : 'Enrollment unavailable during the pilot'}
                                         </p>
                                         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                                             Add an extra layer of security to your account
@@ -667,7 +667,7 @@ const ProfilePage = () => {
                                     </div>
                                     <button
                                         onClick={handleToggle2FA}
-                                        disabled={saving}
+                                        disabled
                                         className={`btn ${security.twoFactorEnabled ? 'btn-ghost' : 'btn-primary'}`}
                                     >
                                         {security.twoFactorEnabled ? 'Disable 2FA' : 'Enable 2FA'}
@@ -765,7 +765,7 @@ const ProfilePage = () => {
                     to { opacity: 1; transform: translateX(0); }
                 }
             `}</style>
-        </DashboardLayout>
+        <div style={{padding:16}}><a href="/api/profile/export" download>Download account and monitoring data</a> · <a href="/privacy">Privacy notice</a></div></DashboardLayout>
     );
 };
 

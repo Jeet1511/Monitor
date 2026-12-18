@@ -1,0 +1,52 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const mongoose=require('mongoose');
+const {MongoMemoryReplSet}=require('mongodb-memory-server');
+const Website=require('../models/Website');
+const PingLog=require('../models/PingLog');
+const IncidentEvent=require('../models/IncidentEvent');
+const Delivery=require('../models/Delivery');
+const User=require('../models/User');
+const worker=require('../services/pingService');
+const app=require('../server');
+const bcrypt=require('bcryptjs');
+test('replica-set scheduler, tenant boundaries and deletion', {skip:process.env.RUN_MONGO_INTEGRATION!=='1',timeout:600000}, async()=>{
+    const db=await MongoMemoryReplSet.create({replSet:{count:1,storageEngine:'wiredTiger'}});
+    let server;
+    try{
+        process.env.JWT_SECRET='integration-only-secret';
+        process.env.MONITOR_TARGETS='https://example.com/health';
+        await mongoose.connect(db.getUri());
+        await Promise.all([Website,PingLog,IncidentEvent,Delivery,User].map(model=>model.init()));
+        const password=await bcrypt.hash('integration-password',10);
+        const owner=await User.create({name:'Test Owner',email:'owner@example.test',password});
+        const other=await User.create({name:'Other Owner',email:'other@example.test',password});
+        const site=await Website.create({name:'Checkout API',url:'https://example.com/health',userId:owner._id,scheduleSince:new Date(Date.now()-86400000)});
+        const start=worker.currentSlot(site,new Date());
+        let invoked=0;
+        for(let i=0;i<5;i++){
+            const now=new Date(start.getTime()+i*300000+1000);
+            const observe=async()=>{invoked++;return {status:i<3?'down':'up',reason:i<3?'timeout':'passed',statusCode:i<3?null:200,responseTime:150};};
+            await Promise.all([worker.tick({now,observe}),worker.tick({now,observe})]);
+        }
+        assert.equal(invoked,5);
+        assert.equal(await PingLog.countDocuments({websiteId:site._id}),5);
+        assert.deepEqual((await IncidentEvent.find({websiteId:site._id}).sort({observedAt:1})).map(event=>event.kind),['opened','recovered']);
+        assert.equal((await Website.findById(site._id)).observedState,'up');
+        server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+        const base='http://127.0.0.1:'+server.address().port;
+        async function login(email){
+            const response=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:'integration-password'})});
+            assert.equal(response.status,200);const cookie=response.headers.get('set-cookie');assert.ok(cookie.includes('HttpOnly'));return cookie.split(';')[0];
+        }
+        const cookie=await login(owner.email),otherCookie=await login(other.email);
+        assert.equal((await fetch(base+'/api/websites/'+site._id,{headers:{cookie:otherCookie}})).status,404);
+        const publish=await fetch(base+'/api/websites/'+site._id+'/public',{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({enabled:true})});
+        assert.equal(publish.status,200);const slug=(await publish.json()).data.slug;
+        const publicData=(await (await fetch(base+'/api/public/status/'+slug)).json()).data;
+        assert.equal(publicData.name,'Checkout API');assert.equal(publicData.url,undefined);assert.equal(publicData.userId,undefined);
+        const del=await fetch(base+'/api/profile',{method:'DELETE',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({password:'integration-password'})});
+        assert.equal(del.status,200);assert.equal(await PingLog.countDocuments({websiteId:site._id}),0);assert.equal(await IncidentEvent.countDocuments({websiteId:site._id}),0);
+        assert.ok(await User.findById(other._id));assert.equal((await fetch(base+'/api/public/status/'+slug)).status,404);
+    }finally{if(server)await new Promise(resolve=>server.close(resolve));await mongoose.disconnect();await db.stop();}
+});

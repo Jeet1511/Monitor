@@ -1,117 +1,40 @@
 # Hexatrix
 
-Hexatrix tracks website uptime, response times, and failed requests. The public landing page has a sample monitor you can switch between healthy, timed-out, and recovered states.
+Hexatrix is a website monitoring pilot for approved HTTPS endpoints. Explore a simulated outage and recovery at [hexatrix.vercel.app](https://hexatrix.vercel.app/).
 
-[Open Hexatrix](https://hexatrix.vercel.app/)
+## Product
 
-![Hexatrix landing page with a sample endpoint monitor](./docs/portfolio-preview.webp)
+- Five-minute or longer scheduled checks with a separate Node worker, bounded network requests and strict TLS.
+- Check success, coverage, median and p95 latency calculated from scheduled observations.
+- Incident confirmation, recovery history, in-app inbox, and optional operator-configured Discord delivery.
+- Responsive monitor dashboard, historical check ledger, opt-in public status page and account data export.
+- Privacy, terms, security and browser storage pages.
 
-![Hexatrix](https://img.shields.io/badge/status-active-success.svg)
-![Node.js](https://img.shields.io/badge/node-18%2B-green.svg)
-![React](https://img.shields.io/badge/react-18-blue.svg)
+Pilot registration and target capacity are configurable. Availability depends on the deployed API, database and worker; free web instances can sleep.
 
-## Features
+## Run locally
 
-✅ **Automated Pinging** - Keep websites active with 5, 15, 30, or 60 minute intervals  
-✅ **Real-time Monitoring** - Track uptime, response times, and status  
-✅ **User Dashboard** - Manage all your websites in one place  
-✅ **Admin Panel** - Full control over users and platform  
-✅ **Free Forever** - No limits, no credit card required  
+Use Node 22+, a MongoDB replica set, and npm. Copy backend/.env.example to backend/.env and supply the environment values privately. Approve only endpoints you own or have permission to monitor.
 
-## Tech Stack
+    cd backend
+    npm ci
+    npm start
 
-### Frontend
-- React 18 + Vite
-- React Router for navigation
-- Lucide React for animated icons
-- Responsive landing with an interactive sample monitor
+In a separate terminal in backend:
 
-### Backend
-- Node.js + Express
-- MongoDB with Mongoose
-- JWT Authentication
-- node-cron for scheduled pings
+    npm run worker
 
-## Project Structure
+In frontend:
 
-```
-Site Monitoring/
-├── frontend/           # React + Vite frontend
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── landing/    # Landing page
-│   │   │   ├── auth/       # Login/Signup
-│   │   │   ├── dashboard/  # User dashboard
-│   │   │   ├── admin/      # Admin panel
-│   │   │   └── common/     # Shared components
-│   │   ├── contexts/       # Auth context
-│   │   ├── utils/          # API utilities
-│   │   └── styles/         # CSS
-│   └── vercel.json         # Vercel config
-│
-└── backend/            # Express API
-    ├── config/         # Database config
-    ├── middleware/     # Auth middleware
-    ├── models/         # MongoDB models
-    ├── routes/         # API routes
-    ├── services/       # Ping service
-    └── server.js       # Entry point
-```
+    npm ci
+    npm run dev
 
-## Quick Start
+The Vite development proxy sends API requests to localhost:5000. The public preview uses fixed sample data. Authenticated pages use API data.
 
-### Backend
+## Verification
 
-```bash
-cd backend
-npm install
-cp .env.example .env
-# Edit .env with your MongoDB URI
-npm run dev
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Visit `http://localhost:5173`
+Run npm test in backend and npm run build in frontend. Set RUN_MONGO_INTEGRATION=1 to run the isolated replica-set tests, which download a matching MongoDB test binary when needed. GitHub Actions runs the checks on feature and main branches.
 
 ## Deployment
 
-### Frontend → Vercel
-
-1. Push to GitHub
-2. Import in Vercel
-3. Deploy
-
-### Backend → Render
-
-1. Create Web Service
-2. Connect GitHub repo
-3. Set environment variables:
-   - `MONGODB_URI`
-   - `JWT_SECRET`
-   - `FRONTEND_URL` (your Vercel URL)
-4. Deploy
-
-## Default Admin Credentials
-
-- **Email**: `admin@sitemonitor.com`
-- **Password**: `Admin@123`
-
-⚠️ Change these in production!
-
-## Author
-
-**Jeet**
-
-- GitHub: [@Jeet1511](https://github.com/Jeet1511)
-- Instagram: [@_echo.del.alma_](https://www.instagram.com/_echo.del.alma_)
-
-## License
-
-MIT License - feel free to use this project!
+See [pilot operations](docs/operations.md) for free deployment limits, environment configuration, database recovery, worker operation and release gates. The existing public UI and API targets are Vercel and Render. The independent worker needs an always-on host for continuous monitoring. No paid service is necessary for local development.

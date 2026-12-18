@@ -145,11 +145,21 @@ const websiteSchema = new mongoose.Schema({
         default: null
     },
 
+    scheduleVersion: { type: Number, default: 0 },
+    scheduleSince: { type: Date, default: Date.now },
+    leaseToken: { type: String, default: null, select: false },
+    leaseUntil: { type: Date, default: null },
+    lastScheduledAt: { type: Date, default: null },
+    observedState: { type: String, default: 'pending' },
+    failureCount: { type: Number, default: 0 },
+    successCount: { type: Number, default: 0 },
+    activeIncident: { type: String, default: null },
+    publicSlug: { type: String, default: undefined },
     // Uptime Statistics
     stats: {
-        uptimePercent24h: { type: Number, default: 100 },
-        uptimePercent7d: { type: Number, default: 100 },
-        uptimePercent30d: { type: Number, default: 100 },
+        uptimePercent24h: { type: Number, default: null },
+        uptimePercent7d: { type: Number, default: null },
+        uptimePercent30d: { type: Number, default: null },
         avgResponseTime24h: { type: Number, default: 0 },
         avgResponseTime7d: { type: Number, default: 0 },
         totalChecks: { type: Number, default: 0 },
@@ -178,7 +188,7 @@ const websiteSchema = new mongoose.Schema({
     performanceScore: {
         type: String,
         enum: ['A', 'B', 'C', 'D', 'F'],
-        default: 'A'
+        default: undefined
     }
 }, {
     timestamps: true,
@@ -187,6 +197,7 @@ const websiteSchema = new mongoose.Schema({
 
 // Indexes
 websiteSchema.index({ userId: 1 });
+websiteSchema.index({ publicSlug: 1 }, { unique: true, sparse: true });
 websiteSchema.index({ lastStatus: 1 });
 websiteSchema.index({ isActive: 1 });
 websiteSchema.index({ tags: 1 });
@@ -198,6 +209,7 @@ websiteSchema.pre('save', function (next) {
     const uptime = this.stats.uptimePercent24h;
     const responseTime = this.stats.avgResponseTime24h;
 
+    if (uptime == null) { this.performanceScore = undefined; return next(); }
     // Score based on uptime and response time
     if (uptime >= 99.9 && responseTime < 500) {
         this.performanceScore = 'A';

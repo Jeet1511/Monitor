@@ -139,14 +139,7 @@ function extractResourceInfo(req) {
  * Sanitize sensitive data from logs
  */
 function sanitizeDetails(body, params, query) {
-    const sanitized = { ...body, ...params, ...query };
-
-    // Remove sensitive fields
-    delete sanitized.password;
-    delete sanitized.token;
-    delete sanitized.secret;
-    delete sanitized.apiKey;
-
+    const sanitized = { resourceId: params?.id || undefined };
     return sanitized;
 }
 

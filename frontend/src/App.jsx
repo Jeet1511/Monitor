@@ -1,58 +1,50 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 
 // Landing
 import Landing from './components/landing/Landing';
+const PublicStatus = lazy(() => import('./components/dashboard/PublicStatus'));
+import Policies from './components/common/Policies';
 
 // Auth
 import Login from './components/auth/Login';
 import Signup from './components/auth/Signup';
 
 // Dashboard
-import Dashboard from './components/dashboard/Dashboard';
-import WebsitesList from './components/dashboard/WebsitesList';
-import WebsiteDetails from './components/dashboard/WebsiteDetails';
-import Settings from './components/dashboard/Settings';
-import ProfilePage from './components/dashboard/ProfilePage';
-import AnalyticsPage from './components/dashboard/AnalyticsPage';
+const Dashboard = lazy(() => import('./components/dashboard/Dashboard'));
+const WebsitesList = lazy(() => import('./components/dashboard/WebsitesList'));
+const WebsiteDetails = lazy(() => import('./components/dashboard/WebsiteDetails'));
+const Settings = lazy(() => import('./components/dashboard/Settings'));
+const ProfilePage = lazy(() => import('./components/dashboard/ProfilePage'));
+const AnalyticsPage = lazy(() => import('./components/dashboard/AnalyticsPage'));
 
 // Admin - Core
-import AdminLogin from './components/admin/AdminLogin';
-import AdvancedAdminDashboard from './components/admin/AdvancedAdminDashboard';
-import AdminUsers from './components/admin/AdminUsers';
-import AdminUserDetails from './components/admin/AdminUserDetails';
-import AdminWebsites from './components/admin/AdminWebsites';
-import AdminSystemHealth from './components/admin/AdminSystemHealth';
-import AdminActivityLogs from './components/admin/AdminActivityLogs';
-import AdminSettings from './components/admin/AdminSettings';
-import AdminSecurityPage from './components/admin/AdminSecurityPage';
-import AdminAnalytics from './components/admin/AdminAnalytics';
+const AdminLogin = lazy(() => import('./components/admin/AdminLogin'));
+const AdvancedAdminDashboard = lazy(() => import('./components/admin/AdvancedAdminDashboard'));
+const AdminUsers = lazy(() => import('./components/admin/AdminUsers'));
+const AdminUserDetails = lazy(() => import('./components/admin/AdminUserDetails'));
+const AdminWebsites = lazy(() => import('./components/admin/AdminWebsites'));
+const AdminActivityLogs = lazy(() => import('./components/admin/AdminActivityLogs'));
+const AdminSettings = lazy(() => import('./components/admin/AdminSettings'));
+const AdminSecurityPage = lazy(() => import('./components/admin/AdminSecurityPage'));
+const AdminAnalytics = lazy(() => import('./components/admin/AdminAnalytics'));
 
 // Admin - User Management
-import AdminUserSessions from './components/admin/AdminUserSessions';
-import AdminUserRoles from './components/admin/AdminUserRoles';
-import AdminBannedUsers from './components/admin/AdminBannedUsers';
+const AdminUserRoles = lazy(() => import('./components/admin/AdminUserRoles'));
 
 // Admin - Website Management
-import AdminPendingWebsites from './components/admin/AdminPendingWebsites';
-import AdminFlaggedSites from './components/admin/AdminFlaggedSites';
-import AdminBulkOperations from './components/admin/AdminBulkOperations';
+const AdminBulkOperations = lazy(() => import('./components/admin/AdminBulkOperations'));
 
 // Admin - Monitoring
-import AdminErrorLogs from './components/admin/AdminErrorLogs';
-import AdminPerformance from './components/admin/AdminPerformance';
-import AdminReports from './components/admin/AdminReports';
+const AdminErrorLogs = lazy(() => import('./components/admin/AdminErrorLogs'));
 
 // Admin - Configuration
-import AdminEmailTemplates from './components/admin/AdminEmailTemplates';
-import AdminApiKeys from './components/admin/AdminApiKeys';
-import AdminMaintenance from './components/admin/AdminMaintenance';
 
 // Admin - Security
-import AdminLoginHistory from './components/admin/AdminLoginHistory';
-import AdminIpManagement from './components/admin/AdminIpManagement';
-import AdminSecurityAlerts from './components/admin/AdminSecurityAlerts';
-import AdminAuditTrail from './components/admin/AdminAuditTrail';
+const AdminLoginHistory = lazy(() => import('./components/admin/AdminLoginHistory'));
+const AdminIpManagement = lazy(() => import('./components/admin/AdminIpManagement'));
+const AdminAuditTrail = lazy(() => import('./components/admin/AdminAuditTrail'));
 
 // Loading Spinner
 const LoadingScreen = () => (
@@ -93,9 +85,11 @@ const GuestRoute = ({ children }) => {
 
 function App() {
     return (
-        <Routes>
+        <Suspense fallback={<LoadingScreen />}><Routes>
             {/* Public Routes */}
             <Route path="/" element={<Landing />} />
+            <Route path="/status/:slug" element={<PublicStatus />} />
+            {['privacy','cookies','terms','security'].map(kind=><Route key={kind} path={'/'+kind} element={<Policies kind={kind} />}/>)}
 
             {/* User Auth Routes */}
             <Route path="/login" element={
@@ -172,7 +166,7 @@ function App() {
             } />
             <Route path="/admin/system" element={
                 <AdminRoute>
-                    <AdminSystemHealth />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/activity" element={
@@ -197,7 +191,7 @@ function App() {
             } />
             <Route path="/admin/security/alerts" element={
                 <AdminRoute>
-                    <AdminSecurityAlerts />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/security/audit" element={
@@ -217,32 +211,32 @@ function App() {
             } />
             <Route path="/admin/performance" element={
                 <AdminRoute>
-                    <AdminPerformance />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/reports" element={
                 <AdminRoute>
-                    <AdminReports />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/email" element={
                 <AdminRoute>
-                    <AdminEmailTemplates />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/api" element={
                 <AdminRoute>
-                    <AdminApiKeys />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/maintenance" element={
                 <AdminRoute>
-                    <AdminMaintenance />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/users/sessions" element={
                 <AdminRoute>
-                    <AdminUserSessions />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/users/roles" element={
@@ -252,17 +246,17 @@ function App() {
             } />
             <Route path="/admin/users/banned" element={
                 <AdminRoute>
-                    <AdminBannedUsers />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/websites/pending" element={
                 <AdminRoute>
-                    <AdminPendingWebsites />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/websites/flagged" element={
                 <AdminRoute>
-                    <AdminFlaggedSites />
+                    <div role="status" style={{padding:40}}>This administrative view is unavailable during the monitoring pilot. <a href="/admin">Return to administration</a></div>
                 </AdminRoute>
             } />
             <Route path="/admin/websites/bulk" element={
@@ -273,7 +267,7 @@ function App() {
 
             {/* 404 */}
             <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes></Suspense>
     );
 }
 

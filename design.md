@@ -1,9 +1,7 @@
 # Hexatrix
 
-Hexatrix monitors endpoint uptime and response times. The public landing page puts an endpoint history beside its introduction. Visitors can switch between healthy, timed-out, and recovered checks. The chart redraws, and the successful-check count and average response are calculated from each sample. Timeout marks keep their place in the recovered history.
+Hexatrix retains the dark forest and lime palette, locally hosted DM Sans and Geist Mono fonts, and Activity wordmark. The landing page shows a labeled, interactive example. The monitor detail and dashboard organize actual operational data into aligned metrics, a measured latency line with gaps, check strip, and an incident timeline. The public page uses a warm paper palette and only a published monitor's display name and observed status.
 
-The demo uses fixed example data and makes no network requests. Sign-in and signup lead to the existing app routes, and authenticated users see a dashboard link. The demo responds to keyboard and touch inputs. Reduced motion keeps every state available and removes the chart entrance animation.
+Use text along with state colors, explicit timestamps, nullable measurements and reduced motion. Separate diagnostics from scheduled observations. The normal detail route supports 24-hour, seven-day and 30-day history. A public status page is opt-in and can be unpublished. The implementation uses React, CSS and SVG, and does not add a runtime animation dependency.
 
-## Assets
-
-DM Sans and Geist Mono are served locally with their licenses. The chart uses CSS bars, and the interface uses the repository’s existing Lucide icon library.
+References and planning assets are in the earlier Hexatrix handoff ZIP. Production metrics come from the API, never those fixtures.

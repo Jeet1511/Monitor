@@ -12,14 +12,12 @@ export const AuthProvider = ({ children }) => {
     // Check for existing tokens on mount
     useEffect(() => {
         const checkAuth = async () => {
-            const userToken = localStorage.getItem('token');
+            localStorage.removeItem('token');
             const adminToken = localStorage.getItem('adminToken');
 
             const promises = [];
 
-            if (userToken) {
-                promises.push(fetchUser());
-            }
+            promises.push(fetchUser());
 
             if (adminToken) {
                 promises.push(fetchAdmin());
@@ -40,7 +38,7 @@ export const AuthProvider = ({ children }) => {
             const data = await authAPI.getMe();
             setUser(data.data.user);
         } catch (err) {
-            localStorage.removeItem('token');
+            if (err.status !== 401) setError(err.message);
             setUser(null);
         }
     };
@@ -54,7 +52,8 @@ export const AuthProvider = ({ children }) => {
                 permissions: data.data.user.permissions || []
             });
         } catch (err) {
-            localStorage.removeItem('adminToken');
+            if (err.status === 401) localStorage.removeItem('adminToken');
+            else setError(err.message);
             setAdmin(null);
         }
     };
@@ -64,7 +63,7 @@ export const AuthProvider = ({ children }) => {
         try {
             setError(null);
             const data = await authAPI.login({ email, password });
-            localStorage.setItem('token', data.data.token);
+
             setUser(data.data.user);
             return { success: true };
         } catch (err) {
@@ -96,7 +95,7 @@ export const AuthProvider = ({ children }) => {
         try {
             setError(null);
             const data = await authAPI.register({ name, email, password });
-            localStorage.setItem('token', data.data.token);
+
             setUser(data.data.user);
             return { success: true };
         } catch (err) {
@@ -106,9 +105,8 @@ export const AuthProvider = ({ children }) => {
     };
 
     // User logout
-    const logout = () => {
-        localStorage.removeItem('token');
-        setUser(null);
+    const logout = async () => {
+        try { await authAPI.logout(); setUser(null); } catch (err) { setError(err.message); }
     };
 
     // Admin logout

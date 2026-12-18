@@ -251,7 +251,7 @@ const Signup = () => {
                                 </>
                             )}
                         </button>
-                    </form>
+                    <p style={{fontSize:13,margin:"12px 0"}}>Account creation is limited during the pilot. Read our <Link to="/privacy">Privacy notice</Link> and <Link to="/terms">Terms</Link>.</p></form>
 
                     <p style={{
                         textAlign: 'center',

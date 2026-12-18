@@ -6,11 +6,21 @@ const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const Admin = require('../models/Admin');
 const auth = require('../middleware/auth');
+const sessionCookie = req => ({httpOnly:true,secure:process.env.NODE_ENV==='production'||req.get('origin')?.startsWith('https://'),
+    sameSite:'strict',path:'/',maxAge:86400000});
+router.post('/logout', auth, async(req,res,next)=>{
+    try{
+        await User.updateOne({_id:req.user._id},{$inc:{sessionVersion:1}});
+        const {maxAge,...options}=sessionCookie(req);
+        res.clearCookie('hexSession',options);
+        res.json({success:true});
+    }catch(error){next(error);}
+});
 
 // @route   POST /api/auth/register
 // @desc    Register a new user (users only, not admins)
 // @access  Public
-router.post('/register', [
+router.post('/register', (req,res,next)=>process.env.ALLOW_REGISTRATION==='true'?next():res.status(403).json({success:false,message:'Registration is limited during the monitoring pilot.'}), [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Please enter a valid email'),
     body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters')
@@ -56,16 +66,17 @@ router.post('/register', [
 
         // Generate token with type identifier
         const token = jwt.sign(
-            { userId: user._id, type: 'user' },
+            { userId: user._id, type: 'user', version: user.sessionVersion || 0 },
             process.env.JWT_SECRET,
-            { expiresIn: '7d' }
+            { expiresIn: '1d' }
         );
 
+        res.cookie('hexSession', token, sessionCookie(req));
         res.status(201).json({
             success: true,
             message: 'Registration successful',
             data: {
-                token,
+
                 user: {
                     id: user._id,
                     name: user.name,
@@ -142,16 +153,17 @@ router.post('/login', [
 
         // Generate token with type identifier
         const token = jwt.sign(
-            { userId: user._id, type: 'user' },
+            { userId: user._id, type: 'user', version: user.sessionVersion || 0 },
             process.env.JWT_SECRET,
-            { expiresIn: '7d' }
+            { expiresIn: '1d' }
         );
 
+        res.cookie('hexSession', token, sessionCookie(req));
         res.json({
             success: true,
             message: 'Login successful',
             data: {
-                token,
+
                 user: {
                     id: user._id,
                     name: user.name,

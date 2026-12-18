@@ -3,7 +3,7 @@ const User = require('../models/User');
 
 const auth = async (req, res, next) => {
     try {
-        const token = req.header('Authorization')?.replace('Bearer ', '');
+        const token = (req.headers.cookie || '').split(';').map(value=>value.trim()).find(value=>value.startsWith('hexSession='))?.slice(11);
 
         if (!token) {
             return res.status(401).json({
@@ -15,7 +15,7 @@ const auth = async (req, res, next) => {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const user = await User.findById(decoded.userId).select('-password');
 
-        if (!user) {
+        if (!user || decoded.type !== 'user' || decoded.version !== (user.sessionVersion || 0)) {
             return res.status(401).json({
                 success: false,
                 message: 'User not found.'
