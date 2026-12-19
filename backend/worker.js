@@ -2,7 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const connect = require('./config/db');
 const service = require('./services/pingService');
-const models = [require('./models/Website'), require('./models/PingLog'), require('./models/IncidentEvent'), require('./models/Delivery')];
+const models = [require('./models/Website'), require('./models/PingLog'), require('./models/IncidentEvent'), require('./models/Delivery'),require('./models/TargetApproval')];
 async function start() {
     await connect();
     await Promise.all(models.map(model => model.init()));

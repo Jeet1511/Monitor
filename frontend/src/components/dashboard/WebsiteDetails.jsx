@@ -1,52 +1,35 @@
 import {useEffect,useState} from 'react';
 import {Link,useParams,useNavigate} from 'react-router-dom';
+import {ArrowLeft,Play,Pause,ExternalLink,Globe2,Trash2} from 'lucide-react';
 import {websitesAPI} from '../../utils/api';
 import DashboardLayout from './DashboardLayout';
+import {useLoad,PageHead,ErrorNotice,Refresh,Stat,Badge,CheckRail,fmtTime,formatPercent,Blank} from '../common/ConsoleUI';
 import './monitor.css';
-const labels={up:'Operational',down:'Down',suspect:'Suspect',recovering:'Recovering',unknown:'Unknown',delayed:'Monitoring delayed',pending:'Pending first check',paused:'Paused',maintenance:'Maintenance'};
 const utc=time=>time?new Date(time).toISOString().slice(0,16).replace('T',' ')+' UTC':'—';
-const metric=value=>value==null?'—':String(value);
-export function CheckStrip({rows=[]}){
-    return <div className="mx-strip" aria-label="Recent check history">{Array.from({length:24},(_,i)=>rows[rows.length-24+i]).map((row,i)=>
-        <span key={i} className={row?.status||'missing'} title={row?utc(row.scheduledAt)+' · '+row.status:'No observation'} />)}</div>;
-}
-function Plot({rows}){
-    const values=rows.slice(-60), max=Math.max(100,...values.filter(row=>row.status==='up').map(row=>row.responseTime||0));
-    const point=(row,i)=>[values.length<2?400:i/(values.length-1)*800,174-(row.responseTime/max)*155];
-    let segment='', paths=[];
-    values.forEach((row,i)=>{
-        if(row.status!=='up'){if(segment)paths.push(segment);segment='';return;}
-        const [x,y]=point(row,i);segment+=segment?' L'+x+' '+y:'M'+x+' '+y;
-    });if(segment)paths.push(segment);
-    return <svg viewBox="0 0 800 180" preserveAspectRatio="none" className="mx-chart" role="img" aria-label="Successful response times. Failed checks break the line.">
-        {[20,58,96,134,174].map(y=><path key={y} d={'M0 '+y+'H800'} stroke="currentColor" opacity=".18" strokeDasharray="4 6"/>)}
-        {paths.map((d,i)=><path key={i} d={d} fill="none" stroke="#C1FC48" strokeWidth="2" vectorEffect="non-scaling-stroke"/>)}
-        {values.map((row,i)=>{const [x,y]=point(row,i);return row.status==='up'?<circle key={i} cx={x} cy={y} r="3.5" fill="#C1FC48"/>:row.status==='down'?<path key={i} d={'M'+(x-5)+' 84l10 10m0-10-10 10'} stroke="#FF8069" strokeWidth="2"/>:null})}
-    </svg>;
+export function CheckStrip({rows=[]}){return <div className="mx-strip" aria-label="Recent check history">{Array.from({length:24},(_,i)=>rows[rows.length-24+i]).map((row,i)=><span key={i} className={row?.status||'missing'} title={row?utc(row.scheduledAt)+' · '+row.status:'No observation'}/>)}</div>}
+export function SignalPlot({rows=[]}){
+ const [selected,setSelected]=useState(null);const values=rows.slice(-60),scale=Math.max(100,...values.filter(row=>row.status==='up').map(row=>row.responseTime||0));
+ useEffect(()=>{setSelected(null)},[rows]);
+ const point=(row,i)=>[values.length<2?350:10+i/(values.length-1)*680,155-(row.responseTime/scale)*142];
+ let segment='',paths=[];values.forEach((row,i)=>{if(row.status!=='up'){if(segment)paths.push(segment);segment='';return}const[x,y]=point(row,i);segment+=segment?' L'+x+' '+y:'M'+x+' '+y});if(segment)paths.push(segment);
+ return <><div className="hx-signal-plot"><div className="hx-signal-axis"><span>{scale}ms</span><span>{Math.round(scale/2)}ms</span><span>0ms</span></div><svg viewBox="0 0 700 170" preserveAspectRatio="none" role="img" aria-label="Measured response times in milliseconds; failed or missing checks break the line">{[13,84,155].map(y=><path key={y} d={'M0 '+y+'H700'} stroke="currentColor" opacity=".15" strokeDasharray="3 5"/>)}{paths.map((d,i)=><path key={i} d={d} pathLength="1" className="hx-draw-line" fill="none" stroke="var(--positive)" strokeWidth="2.2" vectorEffect="non-scaling-stroke"/>)}{values.map((row,i)=>{const [x,y]=point(row,i);return row.status==='up'?<circle key={i} cx={x} cy={y} r={selected===i?5:3} fill="var(--positive)"/>:row.status==='down'?<path key={i} d={'M'+(x-4)+' 70l8 8m0-8-8 8'} stroke="var(--negative)" strokeWidth="2"/>:null})}</svg></div>
+ <div className="hx-axis"><span>{fmtTime(values[0]?.scheduledAt)}</span><span>{fmtTime(values.at(-1)?.scheduledAt)}</span></div><div className="hx-signal-selector" aria-label="Explore individual check observations">{values.map((row,i)=><button key={row.scheduledAt||i} title={fmtTime(row.scheduledAt)+' · '+row.status} aria-label={'Check '+fmtTime(row.scheduledAt)+', '+row.status} aria-pressed={selected===i} className={'hx-cell hx-cell-'+row.status} onClick={()=>setSelected(i)}/>)}</div>
+ {selected!==null&&values[selected]&&<p className="hx-notice">{utc(values[selected].scheduledAt)} · {values[selected].status} {values[selected].responseTime!=null?'· '+values[selected].responseTime+' ms':''}</p>}</>;
 }
 export default function WebsiteDetails(){
-    const {id}=useParams();const navigate=useNavigate();
-    const [payload,setPayload]=useState(null),[period,setPeriod]=useState('24h'),[failure,setFailure]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[allChecks,setAllChecks]=useState(false);
-    const load=async()=>{try{const [site,history]=await Promise.all([websitesAPI.getOne(id),websitesAPI.history(id,period)]);
-        setPayload({...site.data,...history.data});setFailure('');}catch(error){setFailure(error.message);}};
-    useEffect(()=>{setPayload(null);load();const timer=setInterval(load,30000);return()=>clearInterval(timer);},[id,period]);
-    const action=async(fn)=>{setBusy(true);setNotice('');try{const result=await fn();setNotice(result||'Saved.');await load();}catch(error){setNotice(error.message);}finally{setBusy(false);}};
-    if(!payload)return <DashboardLayout><main className="mx"><Link to="/websites">← Monitors</Link><h1>{failure?'Unable to load monitor':'Loading monitor'}</h1>{failure&&<><p>{failure}</p><button onClick={load}>Retry</button></>}</main></DashboardLayout>;
-    const {website,history,incidents}=payload;const rows=history.logs||[];const timeline=history.timeline||rows;
-    return <DashboardLayout><main className="mx">
-        <Link className="mx-back" to="/websites">← Monitors</Link>
-        <div className="mx-top"><div><small>MONITOR / {website.category}</small><h1>{website.name}</h1><p className="mx-mono">{website.monitoring?.method} · Every {website.monitoring?.interval} min · Last observation {utc(website.lastScheduledAt)}</p></div>
-        <div className="mx-actions"><button disabled={busy} onClick={()=>action(async()=>{const value=await websitesAPI.ping(id);return 'Diagnostic: '+value.data.diagnostic.reason+' · '+value.data.diagnostic.responseTime+' ms';})}>Check now</button><button disabled={busy} onClick={()=>action(()=>websitesAPI.update(id,{isActive:!website.isActive}))}>{website.isActive?'Pause':'Resume'}</button></div></div>
-        {failure&&<p role="alert" className="mx-notice">Monitoring data could not refresh. {failure}</p>}{notice&&<p role="status" className="mx-notice">{typeof notice==='string'?notice:'Updated.'}</p>}
-        <div className="mx-period" aria-label="History window">{['24h','7d','30d'].map(window=><button key={window} aria-pressed={period===window} onClick={()=>setPeriod(window)}>{window}</button>)}</div>
-        <div className="mx-grid"><section>
-            <div className="mx-metrics"><div><small>Current state</small><strong className={'mx-state '+history.state}>{labels[history.state]||history.state}</strong></div><div><small>Check success</small><strong>{metric(history.success)}{history.success!=null?'%':''}</strong></div><div><small>Coverage</small><strong>{metric(history.coverage)}{history.coverage!=null?'%':''}</strong></div><div><small>Median</small><strong>{metric(history.median)}{history.median!=null?' ms':''}</strong></div></div>
-            <div className="mx-plot"><div className="mx-row"><h2>Response time</h2><small>SUCCESSFUL CHECKS · MS</small></div>{rows.length?<Plot rows={timeline}/>:<p className="mx-empty">Waiting for scheduled observations.</p>}<CheckStrip rows={timeline}/><p>{history.pass} passed · {history.fail} failed · {history.missing} missing</p><p className="mx-mono">{utc(history.from)} → {utc(history.to)}</p></div>
-            </section><section className="mx-ledger"><h2>Checks</h2><div className="mx-table-wrap"><table><thead><tr><th>Time</th><th>Result</th><th>HTTP</th><th>Elapsed</th></tr></thead><tbody>{rows.slice(allChecks?-50:-8).reverse().map(row=><tr key={row._id}><td>{utc(row.scheduledAt)}</td><td className={'mx-state '+row.status}>{row.reason}</td><td>{metric(row.statusCode)}</td><td>{metric(row.responseTime)} ms</td></tr>)}</tbody></table></div>
-            {!rows.length&&<p>No scheduled results in this window.</p>}{rows.length>8&&<button onClick={()=>setAllChecks(value=>!value)}>{allChecks?"Show fewer checks":"Show more checks"}</button>}
-        </section><aside><h2>Incident timeline</h2>{incidents?.length?incidents.map(event=><article key={event._id}><small>{utc(event.observedAt)}</small><h3>{event.kind==='opened'?'Incident confirmed':'Recovery confirmed'}</h3><p>{event.reason}</p></article>):<p className="mx-empty">No confirmed incidents.</p>}
-        <div className="mx-share"><h2>Public status</h2><p>Share the monitor name, state and check history. Check that the display name contains no private information.</p>
-        {website.publicSlug?<><Link to={'/status/'+website.publicSlug}>Open public page ↗</Link><button disabled={busy} onClick={()=>action(()=>websitesAPI.publish(id,false))}>Unpublish</button></>:<button disabled={busy} onClick={()=>{if(confirm('Publish the monitor display name and availability?'))action(()=>websitesAPI.publish(id,true));}}>Publish status</button>}
-        </div><button className="mx-danger" disabled={busy} onClick={()=>{if(confirm('Delete this monitor and its check history?'))action(async()=>{await websitesAPI.delete(id);navigate('/websites');});}}>Delete monitor</button></aside></div>
-    </main></DashboardLayout>;
+ const {id}=useParams(),navigate=useNavigate();const [period,setPeriod]=useState('24h'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[actionError,setActionError]=useState(''),[allChecks,setAllChecks]=useState(false);
+ const state=useLoad(()=>Promise.all([websitesAPI.getOne(id),websitesAPI.history(id,period)]).then(([website,history])=>({data:{...website.data,...history.data}})),30000);
+ useEffect(()=>{state.load()},[id,period]);
+ async function action(fn){setBusy(true);setNotice('');setActionError('');try{const result=await fn();setNotice(typeof result==='string'?result:'Updated.');await state.load()}catch(e){setActionError(e.message)}finally{setBusy(false)}}
+ const payload=state.data,website=payload?.website,history=payload?.history,rows=history?.logs||[],timeline=history?.timeline||rows;
+ return <DashboardLayout><Link className="hx-back" to="/websites"><ArrowLeft size={15}/> All monitors</Link><PageHead eyebrow="Monitor / details" title={website?.name||'Monitor details'} description={website?website.url+' · '+website.monitoring?.method+' every '+website.monitoring?.interval+' min':'Loading monitor configuration'} actions={website&&<><Refresh {...state} onClick={state.load}/><button className="hx-button hx-primary" disabled={busy} onClick={()=>action(async()=>{const r=await websitesAPI.ping(id);return 'Diagnostic: '+r.data.diagnostic.reason+' · '+r.data.diagnostic.responseTime+' ms'})}><Play size={15}/> Check now</button><button className="hx-button" disabled={busy} onClick={()=>action(()=>websitesAPI.update(id,{isActive:!website.isActive}))}>{website.isActive?<Pause size={15}/>:<Play size={15}/>} {website.isActive?'Pause':'Resume'}</button></>}/>
+ <ErrorNotice error={state.error||actionError} onRetry={state.load}/>{notice&&<p className="hx-notice" role="status">{notice}</p>}
+ {!payload?<div className="hx-loading-line" role="status" aria-label="Loading"/>:<><div className="hx-controls"><div className="hx-segment">{['24h','7d','30d'].map(value=><button key={value} aria-pressed={period===value} onClick={()=>setPeriod(value)}>{value}</button>)}</div><span className="hx-mono">Last observation {fmtTime(website.lastScheduledAt)}</span></div>
+ <div className="hx-stats"><Stat label="Current state" value={<Badge state={history.state}/>} detail="Confirmed observation"/><Stat label="Check success" value={formatPercent(history.success)} detail={history.pass+' passed, '+history.fail+' failed'}/><Stat label="Coverage" value={formatPercent(history.coverage)} detail={history.missing+' missing'} /><Stat label="Median response" value={history.median==null?'—':history.median+' ms'} detail="Successful observations"/></div>
+ <div className="hx-grid"><section className="hx-panel"><div className="hx-panel-head"><div><h2>Latency trace</h2><p>Click a slot to inspect its result</p></div><span className="hx-mono">{period}</span></div>{rows.length?<SignalPlot rows={timeline}/>:<Blank title="Awaiting measurements" description="The graph will appear once a scheduled check is recorded."/>}<div className="hx-legend"><span><i className="pass"/> Passed</span><span><i className="fail"/> Failed</span><span><i/> Missing</span></div></section>
+ <section className="hx-panel"><div className="hx-panel-head"><h2>Incident timeline</h2></div>{payload.incidents?.length?<div className="hx-timeline">{payload.incidents.map(event=><div key={event._id} className={'hx-event '+event.kind}><span/><div><strong>{event.kind==='opened'?'Incident confirmed':'Recovery confirmed'}</strong><small>{fmtTime(event.observedAt)}</small><p>{event.reason}</p></div></div>)}</div>:<p>No confirmed incidents.</p>}</section></div>
+ <section className="hx-panel hx-section"><div className="hx-panel-head"><h2>Observation ledger</h2><span className="hx-mono">{rows.length} scheduled results</span></div>{rows.length?<><div className="hx-table-wrap"><table className="hx-table"><thead><tr><th>Scheduled time</th><th>Result</th><th>Reason</th><th>HTTP</th><th>Response</th></tr></thead><tbody>{rows.slice(allChecks?-50:-8).reverse().map(row=><tr key={row._id}><td>{fmtTime(row.scheduledAt)}</td><td><Badge state={row.status}/></td><td>{row.reason}</td><td>{row.statusCode??'—'}</td><td>{row.responseTime==null?'—':row.responseTime+' ms'}</td></tr>)}</tbody></table></div>{rows.length>8&&<button className="hx-button hx-section" onClick={()=>setAllChecks(!allChecks)}>{allChecks?'Show fewer':'Show more checks'}</button>}</>:<p>No scheduled observations in this window.</p>}</section>
+ <section className="hx-panel hx-section"><div className="hx-panel-head"><div><h2>Public status</h2><p>Publish the approved display name and observed availability.</p></div><Globe2 size={20}/></div>{website.publicSlug?<div className="hx-row"><Link className="hx-button hx-primary" to={'/status/'+website.publicSlug}>View status page <ExternalLink size={14}/></Link><button className="hx-button" disabled={busy} onClick={()=>action(()=>websitesAPI.publish(id,false))}>Unpublish</button></div>:<button className="hx-button hx-primary" disabled={busy} onClick={()=>{if(confirm('Publish the monitor display name and availability?'))action(()=>websitesAPI.publish(id,true))}}>Publish status page</button>}</section>
+ <section className="hx-panel hx-section"><div className="hx-row hx-row-spread"><div><h3>Delete monitor</h3><p>Permanently remove this monitor and its observations.</p></div><button className="hx-button hx-danger" disabled={busy} onClick={()=>{if(confirm('Delete this monitor and its check history?'))action(async()=>{await websitesAPI.delete(id);navigate('/websites')})}}><Trash2 size={16}/> Delete</button></div></section></>}
+ </DashboardLayout>;
 }

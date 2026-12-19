@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Website = require('../models/Website');
+const User=require('../models/User');
 const PingLog = require('../models/PingLog');
 const IncidentEvent = require('../models/IncidentEvent');
 const Delivery = require('../models/Delivery');
@@ -7,6 +8,7 @@ const delivery = require('./deliver');
 const Heartbeat = require('../models/WorkerHeartbeat');
 const probe = require('./probe');
 const { approvedTarget } = require('./targetPolicy');
+const {allowlist}=require('./targetCatalog');
 const { transition, summarize } = require('./metrics');
 const { randomUUID } = require('node:crypto');
 
@@ -31,7 +33,7 @@ async function history(site, hours = 24, now = new Date()) {
     const eligible = end && end >= from ? Math.floor((end-from)/intervalMs(site))+1 : 0;
     const summary = summarize(rows, Math.max(eligible, rows.length));
     const fresh = site.lastScheduledAt ? now - site.lastScheduledAt : Infinity;
-    let approved=true;try{approvedTarget(site.url);}catch{approved=false;}
+    let approved=true;try{approvedTarget(site.url,await allowlist());}catch{approved=false;}
     const state = !site.isActive ? 'paused' : maintenance(site, now) ? 'maintenance' : !approved ? 'unknown' :
         fresh > intervalMs(site) * 2 ? (!site.lastScheduledAt && now - new Date(site.scheduleSince || now) < intervalMs(site)*2 ? 'pending' : 'unknown') :
         fresh > intervalMs(site) + 90000 ? 'delayed' : site.observedState || 'pending';
@@ -75,15 +77,16 @@ async function commit(site, token, slot, result) {
 class PingService {
     async tick({now = new Date(), observe = probe} = {}) {
         await Website.updateMany({ scheduleVersion: { $exists: false } }, { $set: { scheduleVersion: 0, scheduleSince: now } });
-        const targets = String(process.env.MONITOR_TARGETS || '').split(',').flatMap(value => {
-            try { return [approvedTarget(value.trim()).href]; } catch { return []; }
+        const allowedTargets=await allowlist();
+        const targets = allowedTargets.split(',').flatMap(value => {
+            try { return [approvedTarget(value.trim(),allowedTargets).href]; } catch { return []; }
         });
         const candidates = await Website.find({ isActive: true, url: { $in: targets } }).sort({ _id: 1 }).limit(5).lean();
         const allowed = candidates.filter(site => {
-            try { approvedTarget(site.url); return true; } catch { return false; }
+            try { approvedTarget(site.url,allowedTargets); return true; } catch { return false; }
         }).slice(0, 5);
         for (const candidate of allowed) {
-            if (maintenance(candidate, now)) continue;
+            if (maintenance(candidate, now) || !await User.exists({_id:candidate.userId,isActive:true})) continue;
             const slot = currentSlot(candidate, now);
             if (slot < new Date(candidate.scheduleSince || now) || now - slot > 90000 || candidate.lastScheduledAt >= slot) continue;
             const token = randomUUID();
@@ -93,7 +96,7 @@ class PingService {
                     { $or: [{ lastScheduledAt: null }, { lastScheduledAt: { $lt: slot } }] }]
             }, { $set: { leaseToken: token, leaseUntil: new Date(now.getTime() + 45000) } }, { new: true });
             if (!site) continue;
-            try { await commit(site, token, slot, await observe(site)); }
+            try { await commit(site, token, slot, await observe(site,{allowlist:await allowlist()})); }
             catch (error) { console.error('Observation persistence failed', error.name, error.code || ''); }
         }
     }
@@ -115,7 +118,7 @@ class PingService {
     }
     stop() { clearInterval(this.timer); this.timer = null; }
     async pingWebsite(site) {
-        const result = await probe(site);
+        const result = await probe(site,{allowlist:await allowlist()});
         return { ...result, success: result.status === 'up' };
     }
 }

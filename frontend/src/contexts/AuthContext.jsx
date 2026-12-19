@@ -13,15 +13,13 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         const checkAuth = async () => {
             localStorage.removeItem('token');
-            const adminToken = localStorage.getItem('adminToken');
+            localStorage.removeItem('adminToken');
 
             const promises = [];
 
             promises.push(fetchUser());
 
-            if (adminToken) {
-                promises.push(fetchAdmin());
-            }
+            promises.push(fetchAdmin());
 
             if (promises.length > 0) {
                 await Promise.all(promises);
@@ -77,7 +75,7 @@ export const AuthProvider = ({ children }) => {
         try {
             setError(null);
             const data = await adminAuthAPI.login({ email, password });
-            localStorage.setItem('adminToken', data.data.token);
+
             // Store full admin data including role and permissions
             setAdmin({
                 ...data.data.user,
@@ -110,9 +108,8 @@ export const AuthProvider = ({ children }) => {
     };
 
     // Admin logout
-    const logoutAdmin = () => {
-        localStorage.removeItem('adminToken');
-        setAdmin(null);
+    const logoutAdmin = async () => {
+        try { await adminAuthAPI.logout(); setAdmin(null); } catch (err) { setError(err.message); }
     };
 
     // Check if admin has specific permission
@@ -135,6 +132,7 @@ export const AuthProvider = ({ children }) => {
             user,
             login,
             register,
+            refreshUser: fetchUser,
             logout,
             isAuthenticated: !!user,
 

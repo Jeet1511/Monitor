@@ -1,20 +1,19 @@
-import {useEffect,useState} from 'react';
-import {Link} from 'react-router-dom';
+import { useEffect,useState } from 'react';
+import { Link,useSearchParams } from 'react-router-dom';
+import { Plus, Search, Globe2, ArrowUpRight, Pencil } from 'lucide-react';
 import DashboardLayout from './DashboardLayout';
 import AddWebsiteModal from './AddWebsiteModal';
-import {websitesAPI} from '../../utils/api';
-import './monitor.css';
-const percent=value=>value==null?'—':value+'%';
+import { websitesAPI } from '../../utils/api';
+import { useLoad, PageHead, Refresh, ErrorNotice, Badge, CheckRail, Blank, formatPercent, fmtTime } from '../common/ConsoleUI';
 export default function WebsitesList(){
-    const [sites,setSites]=useState([]),[error,setError]=useState(''),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[editing,setEditing]=useState(null),[open,setOpen]=useState(false);
-    async function load(){try{const response=await websitesAPI.getAll();setSites(response.data.websites);setError('');}catch(e){setError(e.message);}finally{setLoaded(true);}}
-    useEffect(()=>{load();const timer=setInterval(load,30000);return()=>clearInterval(timer);},[]);
-    const filtered=sites.filter(site=>site.name.toLowerCase().includes(search.toLowerCase())||site.url.toLowerCase().includes(search.toLowerCase()));
-    async function save(data){if(editing)await websitesAPI.update(editing._id,data);else await websitesAPI.create(data);await load();}
-    return <DashboardLayout><main className="mx"><div className="mx-top"><div><small>OPERATIONS</small><h1>Monitors</h1><p>Manage approved endpoints and view their measured status.</p></div><button onClick={()=>{setEditing(null);setOpen(true);}}>＋ Add monitor</button></div>
-    <label className="mx-search">Find a monitor<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or endpoint"/></label>
-    {error&&<p role="alert" className="mx-notice">{error} <button onClick={load}>Retry</button></p>}
-    {!loaded?<p>Loading monitors…</p>:!filtered.length?<p className="mx-empty">{search?'No matching monitors.':'No monitors yet. Add an approved endpoint to begin.'}</p>:<div className="mx-list">
-    {filtered.map(site=><section key={site._id} className="mx-list-item"><div><Link className="mx-list-title" to={'/websites/'+site._id}>{site.name}</Link><p className="mx-mono">{site.url}</p></div><div><small>STATE</small><strong className={'mx-state '+site.lastStatus}>{site.lastStatus}</strong></div><div><small>SUCCESS</small><strong>{percent(site.stats?.uptimePercent24h)}</strong></div><div><small>COVERAGE</small><strong>{percent(site.stats?.coverage)}</strong></div><button onClick={()=>{setEditing(site);setOpen(true);}}>Edit</button></section>)}</div>}
-    <AddWebsiteModal isOpen={open} editWebsite={editing} onClose={()=>{setOpen(false);setEditing(null);}} onSubmit={save}/></main></DashboardLayout>;
+ const state=useLoad(()=>websitesAPI.getAll(),30000);const [params,setParams]=useSearchParams();
+ const [search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[editing,setEditing]=useState(null),[open,setOpen]=useState(params.get('new')==='1');
+ const sites=state.data?.websites||[];
+ useEffect(()=>{if(params.get('new')==='1'){setEditing(null);setOpen(true);setParams({}, {replace:true})}},[params,setParams]);
+ const filtered=sites.filter(site=>(site.name+' '+site.url).toLowerCase().includes(search.toLowerCase())&&(filter==='all'||(filter==='attention'?['down','recovering','suspect','unknown','delayed'].includes(site.lastStatus):site.lastStatus===filter)));
+ async function save(data){if(editing)await websitesAPI.update(editing._id,data);else await websitesAPI.create(data);await state.load();}
+ return <DashboardLayout><PageHead eyebrow="Monitoring / inventory" title="Monitors" description="Configure checks, inspect history, and publish service status." actions={<><Refresh {...state} onClick={state.load}/><button className="hx-button hx-primary" onClick={()=>{setEditing(null);setOpen(true)}}><Plus size={17}/> Add monitor</button></>}/>
+ <ErrorNotice error={state.error} onRetry={state.load}/><div className="hx-controls"><label className="hx-searchbox"><Search size={17}/><input aria-label="Search monitors" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search monitor name or URL"/></label><select className="hx-select" aria-label="Filter monitor state" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All states</option><option value="up">Operational</option><option value="attention">Needs attention</option><option value="paused">Paused</option><option value="pending">Pending</option></select></div>
+ {state.loading&&!state.data?<div className="hx-loading-line" role="status" aria-label="Loading"/>:!filtered.length?<section className="hx-panel"><Blank title={sites.length?'No matching monitors':'No monitors yet'} description={sites.length?'Change the search or filter to see your endpoints.':'Add an approved URL. Your first scheduled result will appear here.'} action={!sites.length&&<button className="hx-button hx-primary" onClick={()=>{setEditing(null);setOpen(true)}}>Add monitor <Plus size={14}/></button>}/></section>:<div className="hx-monitor-grid">{filtered.map(site=><article className="hx-panel hx-monitor-card" key={site._id}><div className="hx-row hx-row-spread"><span className="hx-monitor-icon"><Globe2 size={20}/></span><Badge state={site.lastStatus}/></div><Link className="hx-monitor-title" to={'/websites/'+site._id}><h2>{site.name}</h2><ArrowUpRight size={18}/></Link><p className="hx-mono">{site.url}</p><CheckRail items={site.observations?.timeline||[]}/><div className="hx-monitor-metrics"><div><small>SUCCESS</small><strong>{formatPercent(site.stats?.uptimePercent24h)}</strong></div><div><small>COVERAGE</small><strong>{formatPercent(site.stats?.coverage)}</strong></div></div><div className="hx-row hx-row-spread"><span className="hx-mono">Last {fmtTime(site.lastScheduledAt)}</span><button className="hx-button" onClick={()=>{setEditing(site);setOpen(true)}}><Pencil size={14}/> Edit</button></div></article>)}</div>}
+ <AddWebsiteModal isOpen={open} onClose={()=>{setOpen(false);setEditing(null)}} onSubmit={save} editWebsite={editing}/></DashboardLayout>
 }

@@ -2,12 +2,14 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { randomBytes } = require('node:crypto');
 const Website = require('../models/Website');
+const User = require('../models/User');
 const PingLog = require('../models/PingLog');
 const IncidentEvent = require('../models/IncidentEvent');
 const Delivery = require('../models/Delivery');
 const auth = require('../middleware/auth');
 const service = require('../services/pingService');
 const config = require('../services/monitorConfig');
+const {catalog,allowlist}=require('../services/targetCatalog');
 const { PolicyError } = require('../services/targetPolicy');
 const router = express.Router();
 const wrap = fn => async (req, res, next) => {
@@ -27,6 +29,7 @@ async function view(site) {
     delete value.keepAlive;
     value.stats = { ...value.stats, uptimePercent24h: h.success, avgResponseTime24h: h.median, coverage: h.coverage };
     value.lastStatus = h.state;
+    value.observations = {pass:h.pass,fail:h.fail,missing:h.missing,eligible:h.eligible,timeline:h.timeline.slice(-24).map(({scheduledAt,status})=>({scheduledAt,status}))};
     return value;
 }
 async function owned(req, res) {
@@ -39,13 +42,15 @@ router.get('/', auth, wrap(async (req,res)=> {
     const sites = await Website.find({ userId:req.user._id }).sort({createdAt:-1});
     send(res, { websites: await Promise.all(sites.map(view)) });
 }));
+router.get('/eligible-targets',auth,wrap(async(_req,res)=>send(res,{items:(await catalog()).map(item=>({url:item.url}))})));
 router.post('/', auth, wrap(async (req,res)=> {
-    const settings = config(req.body);
+    const settings = config(req.body,undefined,await allowlist());
     const session = await mongoose.startSession();
     let site;
     try {
         await session.withTransaction(async () => {
             await mongoose.connection.collection('monitorBudgets').updateOne({ _id:'pilot' }, { $inc:{revision:1} }, { upsert:true, session });
+            if(!await User.exists({_id:req.user._id,isActive:true}).session(session))throw new PolicyError('Account is inactive.');
             if (await Website.countDocuments({userId:req.user._id}).session(session) >= Math.min(5,req.user.limits?.maxWebsites || 5) ||
                 await Website.countDocuments({isActive:true}).session(session) >= 5)
                 throw new PolicyError('Pilot monitor capacity is full.');
@@ -73,7 +78,7 @@ router.put('/:id', auth, wrap(async(req,res)=>{
     if (Object.keys(req.body).length === 1 && req.body.isActive === false) {
         await Website.updateOne({_id:site._id,userId:req.user._id},{$set:{isActive:false,leaseToken:null,leaseUntil:null}});
     } else {
-        const settings=config(req.body,site);
+        const settings=config(req.body,site,await allowlist());
         const reset = settings.url!==site.url || settings.monitoring.interval!==site.monitoring.interval ||
             settings.monitoring.method!==site.monitoring.method || settings.monitoring.timeout!==site.monitoring.timeout ||
             JSON.stringify(settings.expected.statusCodes)!==JSON.stringify(site.expected.statusCodes) ||
@@ -85,6 +90,7 @@ router.put('/:id', auth, wrap(async(req,res)=>{
         try {
             await session.withTransaction(async()=>{
                 await mongoose.connection.collection('monitorBudgets').updateOne({_id:'pilot'},{$inc:{revision:1}},{upsert:true,session});
+                if(!await User.exists({_id:req.user._id,isActive:true}).session(session))throw new PolicyError('Account is inactive.');
                 if(settings.isActive&&!site.isActive&&await Website.countDocuments({isActive:true}).session(session)>=5)
                     throw new PolicyError('Pilot monitor capacity is full.');
                 await Website.updateOne({_id:site._id,userId:req.user._id},{$set:update,...(reset?{$inc:{scheduleVersion:1}}:{})},{runValidators:true,session});

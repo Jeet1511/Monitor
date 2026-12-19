@@ -91,7 +91,7 @@ router.put('/', auth, [
 // @access  Private
 router.put('/password', auth, [
     body('currentPassword').notEmpty().withMessage('Current password is required'),
-    body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters')
+    body('newPassword').isLength({ min: 10, max: 72 }).withMessage('New password must be 10 to 72 characters')
 ], async (req, res) => {
     try {
         const errors = validationResult(req);

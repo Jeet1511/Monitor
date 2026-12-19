@@ -1,5 +1,5 @@
 const { approvedTarget, PolicyError } = require('./targetPolicy');
-function config(body, existing) {
+function config(body, existing, allowlist) {
     const allowed = ['name', 'url', 'description', 'monitoring', 'expected', 'headers', 'tags', 'category', 'priority',
         'alerting', 'maintenance', 'keepAlive', 'isActive', 'pingInterval'];
     if (Object.keys(body).some(key => !allowed.includes(key))) throw new PolicyError('Unknown monitor field.');
@@ -14,7 +14,7 @@ function config(body, existing) {
     const maintenance = nested(body.maintenance, ['enabled', 'reason', 'startTime', 'endTime']);
     if (body.keepAlive?.enabled || body.headers?.length) throw new PolicyError('Keep-awake and custom request headers are unavailable.');
     const name = String(body.name ?? existing?.name ?? '').trim();
-    const url = approvedTarget(body.url ?? existing?.url).href;
+    const url = approvedTarget(body.url ?? existing?.url,allowlist).href;
     if (!name || name.length > 100) throw new PolicyError('Enter a name of 1–100 characters.');
     const interval = monitoring.interval ?? body.pingInterval ?? existing?.monitoring?.interval ?? 5;
     const timeout = monitoring.timeout ?? existing?.monitoring?.timeout ?? 10;

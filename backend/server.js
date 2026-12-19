@@ -42,14 +42,7 @@ app.use('/api/profile',require('./routes/profile'));
 app.use('/api/websites',require('./routes/websites'));
 app.use('/api/dashboard',require('./routes/dashboard'));
 app.use('/api/public',require('./routes/publicStatus'));
-app.use('/api/admin',(req,res,next)=>{
-    // Retire duplicate or unfinished administrative mutations until they have explicit permissions and real persistence.
-    if(req.method!=='GET' && req.path!=='/login')return res.status(503).json({success:false,message:'Administrative maintenance operations are temporarily unavailable.'});
-    next();
-});
-app.use('/api/admin',require('./middleware/auditLogger'),require('./routes/admin'));
-app.use('/api/admin',require('./routes/adminStats'));
-app.use('/api/admin/settings',require('./routes/adminSettings'));
+app.use('/api/admin',require('./routes/operations'));
 app.use((_req,res)=>res.status(404).json({success:false,message:'Endpoint not found'}));
 app.use((err,_req,res,_next)=>{
     console.error('Request failed:',err.name);
@@ -60,7 +53,7 @@ if(require.main===module){
     const initialize=async()=>{
         try{
             await connect();
-            await Promise.all(['Website','PingLog','IncidentEvent','Delivery'].map(name=>require('./models/'+name).init()));
+            await Promise.all(['Website','PingLog','IncidentEvent','Delivery','TargetApproval'].map(name=>require('./models/'+name).init()));
             initialized=true;
             if(process.env.MONITOR_IN_WEB==='true')service.start();
         }catch(error){console.error('Database initialization failed:',error.name);setTimeout(initialize,15000).unref();}

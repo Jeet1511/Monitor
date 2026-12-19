@@ -12,3 +12,9 @@ Use Node 22 or newer, the existing Vercel frontend and an Express API. Keep a su
 ## Privacy review
 
 Verify the operator contact, provider terms, retention indices, backup lifecycle, data locations, legal jurisdiction and working account export/deletion before unrestricted launch. The linked policy pages describe the pilot and should be reviewed by the owner before broader publication. No paid provider is required for local testing.
+
+## Administrative control room
+
+Administrators sign in at `/admin/login`; user sign-in stays at `/login`. The API uses separate, path-scoped administrator sessions and checks role permissions before every privileged operation. Existing administrators must sign in again. Account suspension revokes user sessions, pauses owned monitors and unpublishes their status pages. Reactivating an account restores access; the user can resume eligible monitors manually. Administrators may approve a public HTTPS endpoint after confirming permission, or revoke it from the dynamic catalog. Environment-configured targets are managed through the hosting environment. The scheduler and website API both enforce the combined approved catalog. The pilot's five-monitor capacity remains in effect.
+
+The Operations view reports stored worker heartbeats, scheduled observations, account and monitor counts, and recorded delivery states. The audit trail records administrative changes. Administrators need to be provisioned through the existing secured bootstrap process. The directory is read-only.
