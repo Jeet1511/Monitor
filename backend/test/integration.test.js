@@ -70,6 +70,8 @@ test('replica-set scheduler, tenant boundaries and deletion', {skip:process.env.
         assert.equal((await fetch(base+'/api/auth/me',{headers:{cookie:otherCookie}})).status,401);
         assert.equal((await change(true)).status,200);
         assert.ok((await User.findById(other._id)).isActive);
+        assert.equal((await fetch(base+'/api/auth/me',{headers:{cookie:otherCookie}})).status,401);
+        const reactivatedCookie=await login(other.email);
         const catalog=await fetch(base+'/api/websites/eligible-targets',{headers:{cookie}});
         assert.equal((await catalog.json()).data.items[0].url,'https://example.com/health');
         const target=await TargetApproval.create({url:'https://example.org/health',approvedBy:administrator._id});
@@ -79,7 +81,7 @@ test('replica-set scheduler, tenant boundaries and deletion', {skip:process.env.
         assert.equal(revoke.status,200);assert.equal((await TargetApproval.findById(target._id)).enabled,false);
         const audit=await fetch(base+'/api/admin/audit',{headers:{cookie:adminCookie}});
         assert.ok((await audit.json()).data.total>=4);
-        assert.equal((await fetch(base+'/api/websites/'+site._id,{headers:{cookie:otherCookie}})).status,404);
+        assert.equal((await fetch(base+'/api/websites/'+site._id,{headers:{cookie:reactivatedCookie}})).status,404);
         const publish=await fetch(base+'/api/websites/'+site._id+'/public',{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({enabled:true})});
         assert.equal(publish.status,200);const slug=(await publish.json()).data.slug;
         const publicData=(await (await fetch(base+'/api/public/status/'+slug)).json()).data;
