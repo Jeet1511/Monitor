@@ -93,6 +93,7 @@ router.patch('/users/:id',permission('users.manage'),wrap(async(req,res)=>{
     if(typeof req.body.active!=='boolean'||!mongoose.isValidObjectId(req.params.id))return denied(res,400,'Invalid account state.');
     let found=false;
     await transaction(async session=>{
+        await mongoose.connection.collection("monitorBudgets").updateOne({_id:"pilot"},{$inc:{revision:1}},{upsert:true,session});
         const user=await User.findById(req.params.id).session(session);
         if(!user)return;
         found=true; user.isActive=req.body.active;user.sessionVersion=(user.sessionVersion||0)+1;await user.save({session});
@@ -140,6 +141,7 @@ router.delete('/targets/:id',permission('settings.manage'),wrap(async(req,res)=>
     if(!mongoose.isValidObjectId(req.params.id))return denied(res,400);
     let found=false;
     await transaction(async session=>{
+        await mongoose.connection.collection("monitorBudgets").updateOne({_id:"pilot"},{$inc:{revision:1}},{upsert:true,session});
         const target=await TargetApproval.findById(req.params.id).session(session);
         if(!target||!target.enabled)return;found=true;target.enabled=false;await target.save({session});
         if(!configuredTargets().includes(target.url))await Website.updateMany({url:target.url},{$set:{isActive:false,leaseToken:null,leaseUntil:null}},{session});

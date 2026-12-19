@@ -44,12 +44,12 @@ router.get('/', auth, wrap(async (req,res)=> {
 }));
 router.get('/eligible-targets',auth,wrap(async(_req,res)=>send(res,{items:(await catalog()).map(item=>({url:item.url}))})));
 router.post('/', auth, wrap(async (req,res)=> {
-    const settings = config(req.body,undefined,await allowlist());
     const session = await mongoose.startSession();
     let site;
     try {
         await session.withTransaction(async () => {
             await mongoose.connection.collection('monitorBudgets').updateOne({ _id:'pilot' }, { $inc:{revision:1} }, { upsert:true, session });
+            const settings = config(req.body,undefined,await allowlist(session));
             if(!await User.exists({_id:req.user._id,isActive:true}).session(session))throw new PolicyError('Account is inactive.');
             if (await Website.countDocuments({userId:req.user._id}).session(session) >= Math.min(5,req.user.limits?.maxWebsites || 5) ||
                 await Website.countDocuments({isActive:true}).session(session) >= 5)
@@ -78,22 +78,24 @@ router.put('/:id', auth, wrap(async(req,res)=>{
     if (Object.keys(req.body).length === 1 && req.body.isActive === false) {
         await Website.updateOne({_id:site._id,userId:req.user._id},{$set:{isActive:false,leaseToken:null,leaseUntil:null}});
     } else {
-        const settings=config(req.body,site,await allowlist());
-        const reset = settings.url!==site.url || settings.monitoring.interval!==site.monitoring.interval ||
-            settings.monitoring.method!==site.monitoring.method || settings.monitoring.timeout!==site.monitoring.timeout ||
-            JSON.stringify(settings.expected.statusCodes)!==JSON.stringify(site.expected.statusCodes) ||
-            settings.expected.contentMatch!==site.expected.contentMatch || settings.isActive!==site.isActive ||
-            settings.maintenance.enabled!==site.maintenance.enabled;
-        const update={...settings,leaseToken:null,leaseUntil:null};
-        if(reset)Object.assign(update,{scheduleSince:new Date(),lastScheduledAt:null,observedState:'pending',failureCount:0,successCount:0,lastStatus:'pending'});
         const session=await mongoose.startSession();
         try {
             await session.withTransaction(async()=>{
                 await mongoose.connection.collection('monitorBudgets').updateOne({_id:'pilot'},{$inc:{revision:1}},{upsert:true,session});
                 if(!await User.exists({_id:req.user._id,isActive:true}).session(session))throw new PolicyError('Account is inactive.');
-                if(settings.isActive&&!site.isActive&&await Website.countDocuments({isActive:true}).session(session)>=5)
+                const current=await Website.findOne({_id:site._id,userId:req.user._id}).session(session);
+                if(!current)throw new PolicyError('Monitor no longer exists.');
+                const settings=config(req.body,current,await allowlist(session));
+                const reset = settings.url!==current.url || settings.monitoring.interval!==current.monitoring.interval ||
+                    settings.monitoring.method!==current.monitoring.method || settings.monitoring.timeout!==current.monitoring.timeout ||
+                    JSON.stringify(settings.expected.statusCodes)!==JSON.stringify(current.expected.statusCodes) ||
+                    settings.expected.contentMatch!==current.expected.contentMatch || settings.isActive!==current.isActive ||
+                    settings.maintenance.enabled!==current.maintenance.enabled;
+                const update={...settings,leaseToken:null,leaseUntil:null};
+                if(reset)Object.assign(update,{scheduleSince:new Date(),lastScheduledAt:null,observedState:'pending',failureCount:0,successCount:0,lastStatus:'pending'});
+                if(settings.isActive&&!current.isActive&&await Website.countDocuments({isActive:true}).session(session)>=5)
                     throw new PolicyError('Pilot monitor capacity is full.');
-                await Website.updateOne({_id:site._id,userId:req.user._id},{$set:update,...(reset?{$inc:{scheduleVersion:1}}:{})},{runValidators:true,session});
+                await Website.updateOne({_id:current._id,userId:req.user._id},{$set:update,...(reset?{$inc:{scheduleVersion:1}}:{})},{runValidators:true,session});
             });
         } finally { await session.endSession(); }
     }
@@ -106,13 +108,23 @@ router.post('/:id/ping', auth, require('express-rate-limit').rateLimit({windowMs
 }));
 router.post('/:id/public', auth, wrap(async(req,res)=>{
     const site=await owned(req,res); if(!site)return;
-    if(req.body.enabled===true){
-        const slug=site.publicSlug || randomBytes(15).toString('hex');
-        await Website.updateOne({_id:site._id,userId:req.user._id},{$set:{publicSlug:slug}});
-        return send(res,{slug});
-    }
-    await Website.updateOne({_id:site._id,userId:req.user._id},{$unset:{publicSlug:1}});
-    send(res,{slug:null});
+    const session=await mongoose.startSession();
+    let slug=null;
+    try {
+        await session.withTransaction(async()=>{
+            await mongoose.connection.collection('monitorBudgets').updateOne({_id:'pilot'},{$inc:{revision:1}},{upsert:true,session});
+            if(!await User.exists({_id:req.user._id,isActive:true}).session(session))throw new PolicyError('Account is inactive.');
+            const current=await Website.findOne({_id:site._id,userId:req.user._id}).session(session);
+            if(!current)throw new PolicyError('Monitor no longer exists.');
+            if(req.body.enabled===true){
+                slug=current.publicSlug || randomBytes(15).toString('hex');
+                await Website.updateOne({_id:current._id},{$set:{publicSlug:slug}},{session});
+            }else{
+                await Website.updateOne({_id:current._id},{$unset:{publicSlug:1}},{session});
+            }
+        });
+    }finally{await session.endSession();}
+    send(res,{slug});
 }));
 router.delete('/:id', auth, wrap(async(req,res)=>{
     const site=await owned(req,res); if(!site)return;

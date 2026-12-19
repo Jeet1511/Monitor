@@ -65,8 +65,11 @@ test('replica-set scheduler, tenant boundaries and deletion', {skip:process.env.
         const accounts=await fetch(base+'/api/admin/users?search=Other',{headers:{cookie:adminCookie}});
         const accountList=(await accounts.json()).data;assert.equal(accountList.total,1);
         assert.equal(accountList.items[0].password,undefined);
+        const protectedSite=await Website.create({name:"Other monitor",url:"https://example.com/health",userId:other._id,publicSlug:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"});
         const change=active=>fetch(base+'/api/admin/users/'+other._id,{method:'PATCH',headers:{cookie:adminCookie,'content-type':'application/json'},body:JSON.stringify({active})});
         assert.equal((await change(false)).status,200);
+        assert.equal((await Website.findById(protectedSite._id)).isActive,false);
+        assert.equal((await fetch(base+"/api/public/status/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).status,404);
         assert.equal((await fetch(base+'/api/auth/me',{headers:{cookie:otherCookie}})).status,401);
         assert.equal((await change(true)).status,200);
         assert.ok((await User.findById(other._id)).isActive);
